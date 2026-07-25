@@ -1,0 +1,16 @@
+{
+  "name": "Nexus Finanziario",
+  "short_name": "Nexus",
+  "start_url": "ing interessi5.html",
+  "display": "standalone",
+  "background_color": "#020204",
+  "theme_color": "#020204",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2103/2103468.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,2032 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#020204">
+    <title>Nexus Finanziario</title>
+
+    <!-- Link al Manifest per l'installazione -->
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2103/2103468.png">
+
+    <!-- Registrazione Service Worker (Il Fantasma) -->
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('sw.js')
+                    .then(registration => {
+                        console.log('ServiceWorker registrato con successo!');
+                    }, err => {
+                        console.log('Registrazione ServiceWorker fallita: ', err);
+                    });
+            });
+        }
+    </script>
+
+    <!-- FIREBASE CLOUD SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore-compat.js"></script>
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyBgHievMssvWxxmgeVwXxmyu9NRU2zXyg",
+            authDomain: "nexus-finanziario.firebaseapp.com",
+            projectId: "nexus-finanziario",
+            storageBucket: "nexus-finanziario.firebasestorage.app",
+            messagingSenderId: "458430216919",
+            appId: "1:458430216919:web:947948a2da5ea00c6f0e92"
+        };
+        firebase.initializeApp(firebaseConfig);
+    </script>
+
+    <!-- Libreria per il Grafico Storico -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;600;700&family=Share+Tech+Mono&display=swap');
+
+        :root {
+            --bg-dark: #020204;
+            --panel-bg: rgba(8, 8, 14, 0.85);
+            --neon-ing: #FF6200;
+            --neon-intesa: #00f3ff;
+            --neon-klarna: #ffb3c6;
+            --neon-paypal: #0079C1;
+            --neon-atlas: #39ff14;
+            --neon-work: #ffaa00;
+            --neon-analysis: #b800ff;
+            --neon-carta: #ff003c;
+            --text-main: #e0e0e0;
+            --text-muted: #6a6a8a;
+            --border-glow: rgba(0, 243, 255, 0.4);
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: var(--bg-dark);
+            background-image: 
+                linear-gradient(rgba(0, 243, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 243, 255, 0.03) 1px, transparent 1px);
+            background-size: 30px 30px;
+            background-attachment: fixed;
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            padding-bottom: 90px;
+            overflow-x: hidden;
+        }
+
+        .scanlines {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0) 50%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.2));
+            background-size: 100% 4px; z-index: 9999; pointer-events: none; opacity: 0.6;
+        }
+
+        .top-bar {
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;
+        }
+
+        .cyber-title {
+            font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            font-size: 1.2rem;
+            color: var(--neon-intesa);
+            text-shadow: 0 0 15px var(--border-glow);
+            margin: 0;
+            display: flex;
+            align-items: center;
+            flex-grow: 1;
+        }
+        .cyber-title::after {
+            content: ''; flex-grow: 1; height: 2px;
+            background: linear-gradient(90deg, var(--neon-intesa), transparent);
+            margin-left: 15px; opacity: 0.7; box-shadow: 0 0 10px var(--neon-intesa);
+        }
+        
+        .bell-icon {
+            position: relative; font-size: 1.5rem; cursor: pointer; padding: 5px;
+            text-shadow: 0 0 10px var(--neon-work); margin-left: 15px; transition: transform 0.2s;
+        }
+        .bell-icon:hover { transform: scale(1.1); }
+        .notif-badge {
+            position: absolute; top: 0; right: 0; background: #ff003c; color: #fff;
+            font-size: 0.6rem; font-family: 'Share Tech Mono', monospace; font-weight: bold;
+            padding: 2px 5px; border-radius: 50%; box-shadow: 0 0 10px #ff003c;
+            display: none;
+        }
+
+        #notif-panel {
+            display: none; position: absolute; top: 60px; right: 20px; width: 320px; max-height: 400px;
+            background: rgba(10,10,15,0.95); backdrop-filter: blur(20px);
+            border: 1px solid var(--neon-work); box-shadow: 0 10px 30px rgba(0,0,0,0.9), 0 0 20px rgba(255,170,0,0.2);
+            border-radius: 6px; z-index: 1001; overflow-y: auto; padding: 15px;
+        }
+
+        .notif-item {
+            padding: 10px; border-bottom: 1px dashed rgba(255,255,255,0.1); font-size: 0.85rem; color: #fff; position: relative;
+        }
+        .notif-item.unread { background: rgba(255,170,0,0.1); border-left: 3px solid var(--neon-work); }
+        .notif-item:last-child { border-bottom: none; }
+        .notif-date { font-size: 0.7rem; color: var(--text-muted); display: block; margin-bottom: 4px; }
+
+        .mono-num { font-family: 'Share Tech Mono', monospace; }
+
+        .container { padding: 20px; max-width: 500px; margin: auto; position: relative; z-index: 10; }
+        
+        .panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid rgba(0, 243, 255, 0.1);
+            border-radius: 6px;
+            padding: 20px;
+            margin-bottom: 20px;
+            position: relative;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.8), inset 0 0 30px rgba(0,243,255,0.03);
+            transition: all 0.3s ease;
+        }
+
+        .panel::before {
+            content: ''; position: absolute;
+            top: 0; left: 0; width: 4px; height: 100%;
+            background: var(--neon-intesa);
+            box-shadow: 0 0 20px var(--neon-intesa);
+        }
+        .panel.ing::before { background: var(--neon-ing); box-shadow: 0 0 20px var(--neon-ing); border-color: rgba(255, 98, 0, 0.1); }
+        .panel.atlas::before { background: var(--neon-atlas); box-shadow: 0 0 20px var(--neon-atlas); border-color: rgba(57, 255, 20, 0.1);}
+        .panel.klarna::before { background: var(--neon-klarna); box-shadow: 0 0 20px var(--neon-klarna); border-color: rgba(255, 179, 198, 0.1);}
+        .panel.paypal::before { background: var(--neon-paypal); box-shadow: 0 0 20px var(--neon-paypal); border-color: rgba(0, 121, 193, 0.1);}
+        .panel.work::before { background: var(--neon-work); box-shadow: 0 0 20px var(--neon-work); border-color: rgba(255, 170, 0, 0.1);}
+        .panel.analysis::before { background: var(--neon-analysis); box-shadow: 0 0 20px var(--neon-analysis); border-color: rgba(184, 0, 255, 0.1);}
+        .panel.carta::before { background: var(--neon-carta); box-shadow: 0 0 20px var(--neon-carta); border-color: rgba(255, 0, 60, 0.1);}
+
+        .total-net-worth {
+            font-size: 2.8rem; color: #fff; text-align: center;
+            margin: 5px 0 15px 0; text-shadow: 0 0 25px rgba(255,255,255,0.6), 0 0 5px rgba(0,243,255,0.8);
+            animation: pulseGlow 3s infinite alternate;
+        }
+        @keyframes pulseGlow {
+            0% { text-shadow: 0 0 20px rgba(255,255,255,0.5), 0 0 5px rgba(0,243,255,0.5); }
+            100% { text-shadow: 0 0 30px rgba(255,255,255,0.8), 0 0 10px rgba(0,243,255,1); }
+        }
+
+        .progress-container { margin-bottom: 20px; }
+        .progress-info { display: flex; justify-content: space-between; font-size: 0.95rem; margin-bottom: 8px; }
+        .progress-bg { width: 100%; height: 8px; background: rgba(0,0,0,0.6); border-radius: 4px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 5px #000;}
+        .progress-fill { height: 100%; transition: width 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); box-shadow: 0 0 15px currentcolor; }
+
+        label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 1px; font-weight: 600;}
+        input, select {
+            width: 100%; background: rgba(0,0,0,0.7); border: 1px solid rgba(255,255,255,0.15); color: #00f3ff;
+            padding: 14px; border-radius: 4px; font-family: 'Share Tech Mono', monospace;
+            font-size: 1.1rem; margin-bottom: 15px; transition: all 0.3s; text-shadow: 0 0 5px rgba(0,243,255,0.3);
+        }
+        input:focus, select:focus { outline: none; border-color: var(--neon-intesa); box-shadow: inset 0 0 15px rgba(0,243,255,0.2), 0 0 15px rgba(0,243,255,0.4); }
+
+        .checkbox-container { display: flex; align-items: center; margin-bottom: 15px; padding: 10px; background: rgba(255,255,255,0.03); border-radius: 4px; border: 1px dashed rgba(255,255,255,0.1);}
+        .checkbox-container input[type="checkbox"] { width: auto; margin: 0 12px 0 0; transform: scale(1.6); accent-color: var(--neon-work); }
+
+        button {
+            width: 100%; background: rgba(0, 243, 255, 0.08); border: 1px solid var(--neon-intesa);
+            color: var(--neon-intesa); padding: 16px; font-family: 'Orbitron', sans-serif;
+            font-size: 1.05rem; font-weight: 700; text-transform: uppercase; letter-spacing: 2px;
+            cursor: pointer; transition: all 0.2s; position: relative; overflow: hidden;
+            clip-path: polygon(15px 0, 100% 0, 100% calc(100% - 15px), calc(100% - 15px) 100%, 0 100%, 0 15px);
+        }
+        button::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transform: skewX(-20deg); transition: 0.5s;
+        }
+        button:hover::before { left: 150%; }
+        button:hover { background: rgba(0, 243, 255, 0.2); box-shadow: 0 0 20px rgba(0,243,255,0.5); transform: translateY(-2px); }
+        button:active { background: var(--neon-intesa); color: #000; transform: scale(0.98); }
+        
+        button.ing-btn { border-color: var(--neon-ing); color: var(--neon-ing); background: rgba(255, 98, 0, 0.08); }
+        button.ing-btn:hover { background: rgba(255, 98, 0, 0.2); box-shadow: 0 0 20px rgba(255,98,0,0.5); }
+        button.ing-btn:active { background: var(--neon-ing); color: #000; }
+        
+        button.work-btn { border-color: var(--neon-work); color: var(--neon-work); background: rgba(255, 170, 0, 0.08); }
+        button.work-btn:hover { background: rgba(255, 170, 0, 0.2); box-shadow: 0 0 20px rgba(255,170,0,0.5); }
+        button.work-btn:active { background: var(--neon-work); color: #000; }
+
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(3, 3, 5, 0.95);
+            backdrop-filter: blur(20px); border-top: 1px solid rgba(0,243,255,0.3); 
+            display: flex; justify-content: space-around; padding: 15px 0; z-index: 1000;
+            box-shadow: 0 -5px 20px rgba(0,243,255,0.1);
+        }
+        .nav-item {
+            color: var(--text-muted); text-align: center; font-size: 0.75rem; font-family: 'Orbitron', sans-serif;
+            text-transform: uppercase; cursor: pointer; padding: 8px 5px; flex-grow: 1; transition: all 0.3s;
+            letter-spacing: 1px;
+        }
+        .nav-item.active { color: var(--neon-intesa); text-shadow: 0 0 12px var(--neon-intesa); transform: translateY(-3px); }
+
+        .view { display: none; }
+        .view.active { display: block; animation: holographicFade 0.5s cubic-bezier(0.1, 0.8, 0.3, 1); }
+        @keyframes holographicFade { 
+            0% { opacity: 0; transform: scale(0.95) translateY(20px); filter: blur(10px); } 
+            50% { opacity: 0.8; filter: blur(2px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); filter: blur(0); } 
+        }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+        .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 10px; }
+        
+        .badge { padding: 5px 10px; border-radius: 3px; font-size: 0.75rem; font-weight: bold; border: 1px solid currentcolor; letter-spacing: 1px; }
+        .badge.paypal { background: rgba(0, 121, 193, 0.1); color: var(--neon-paypal); box-shadow: inset 0 0 10px rgba(0,121,193,0.3); }
+        .badge.intesa { background: rgba(0, 243, 255, 0.1); color: var(--neon-intesa); box-shadow: inset 0 0 10px rgba(0,243,255,0.3); }
+        .badge.klarna { background: rgba(255, 179, 198, 0.1); color: var(--neon-klarna); box-shadow: inset 0 0 10px rgba(255,179,198,0.3); }
+        .badge.ing { background: rgba(255, 98, 0, 0.1); color: var(--neon-ing); box-shadow: inset 0 0 10px rgba(255,98,0,0.3); }
+        .badge.carta { background: rgba(255, 0, 60, 0.1); color: var(--neon-carta); box-shadow: inset 0 0 10px rgba(255,0,60,0.3); }
+        .badge.work { background: rgba(255, 170, 0, 0.1); color: var(--neon-work); box-shadow: inset 0 0 10px rgba(255,170,0,0.3); }
+        .badge.atlas { background: rgba(57, 255, 20, 0.1); color: var(--neon-atlas); box-shadow: inset 0 0 10px rgba(57,255,20,0.3); }
+
+        .list-item { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px dashed rgba(255,255,255,0.15); }
+        .list-item:last-child { border-bottom: none; }
+        
+        .btn-pay { border: none; background: transparent; color: #39ff14; padding: 8px; cursor:pointer; font-size: 1.4rem; clip-path: none; transition: all 0.2s;}
+        .btn-pay:hover { background: transparent; box-shadow: none; text-shadow: 0 0 15px #39ff14; transform: scale(1.2); }
+        
+        .btn-delete { border: none; background: transparent; color: #ff003c; padding: 5px; cursor:pointer; font-size: 0.9rem; clip-path: none; opacity:0.5; margin-left:10px;}
+        .btn-delete:hover { opacity:1; background: transparent; box-shadow: none; text-shadow: 0 0 15px #ff003c; transform: scale(1.1); }
+
+        input[type="month"] { font-family: 'Orbitron', sans-serif; color: var(--neon-work); text-align: center; font-size: 1.3rem; letter-spacing: 2px; }
+
+        .atlas-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 15px; }
+        .atlas-box { border: 1px solid; border-radius: 6px; padding: 10px 5px; text-align: center; display: flex; flex-direction: column; justify-content: space-between; }
+        .atlas-box span { display: block; font-size: 0.7rem; color: var(--text-muted); margin-bottom: 5px; }
+        .atlas-box strong { font-size: 1.2rem; font-family: 'Share Tech Mono', monospace; margin-bottom: 8px; }
+        
+        .tasso-cambio-container {
+            display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 15px;
+            padding: 10px; background: rgba(0, 0, 0, 0.3); border-radius: 6px; border: 1px dashed rgba(57,255,20,0.3);
+        }
+
+        .srb-status {
+            width: 100%; padding: 12px; border: 1px solid var(--neon-atlas); color: var(--neon-atlas); 
+            background: rgba(57,255,20,0.05); border-radius: 6px; 
+            font-size: 0.9rem; transition: all 0.5s; margin-top: 15px; text-align: center; font-family: 'Orbitron', sans-serif; letter-spacing: 1px;
+        }
+        .srb-status.active {
+            background: rgba(255,0,255,0.2); box-shadow: 0 0 15px rgba(255,0,255,0.4); border-color: #ff00ff; color: #ff00ff; font-weight:bold;
+        }
+        
+        select.inline-select {
+            background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.2); 
+            color: #fff; font-size: 0.75rem; border-radius: 3px; padding: 2px; width: auto; 
+            margin-bottom: 0; font-family: 'Rajdhani', sans-serif; cursor: pointer;
+        }
+        select.inline-select:focus { box-shadow: none; border-color: #fff; }
+        
+        .chart-container {
+            position: relative; height: 250px; width: 100%; margin-bottom: 20px;
+            background: rgba(0,0,0,0.4); border-radius: 6px; padding: 10px;
+            border: 1px dashed rgba(255,255,255,0.1);
+        }
+        
+        .chart-filter-btn {
+            width:auto; padding:5px 10px; font-size:0.75rem; background:rgba(0,0,0,0.5); 
+            clip-path:none; cursor:pointer; font-family: 'Share Tech Mono', monospace; border-radius:3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="scanlines"></div>
+
+    <!-- CENTRO NOTIFICHE -->
+    <div id="notif-panel">
+        <h3 style="color:var(--neon-work); margin-top:0; font-family:'Orbitron', sans-serif; font-size:1rem; text-align:center;">Centro Notifiche</h3>
+        <div style="margin-bottom:15px; border-bottom:1px dashed rgba(255,255,255,0.2); padding-bottom:15px;">
+            <label style="color:#fff; font-size:0.75rem;">Avvisami ogni TOT euro generati passivamente:</label>
+            <div style="display:flex; align-items:center;">
+                <input type="number" step="0.5" id="notif-threshold" value="1" style="margin-bottom:0; padding:8px; font-size:1rem; border-radius:4px 0 0 4px;">
+                <button onclick="salvaSogliaNotifica()" style="width:auto; padding:8px 15px; border-radius:0 4px 4px 0; clip-path:none; border-color:var(--neon-work); color:var(--neon-work); background:rgba(255,170,0,0.1);">Imposta</button>
+            </div>
+            <div style="text-align:center; margin-top:10px; display:flex; justify-content:space-around;">
+                <button onclick="segnaTutteLette()" style="width:auto; padding:5px 10px; font-size:0.7rem; border-color:var(--text-muted); color:var(--text-muted); background:transparent; clip-path:none;">Segna tutte lette</button>
+                <button onclick="eliminaTutteNotifiche()" style="width:auto; padding:5px 10px; font-size:0.7rem; border-color:#ff003c; color:#ff003c; background:transparent; clip-path:none;">Svuota Tutte</button>
+            </div>
+        </div>
+        <div id="notif-list" style="max-height: 250px; overflow-y:auto;">
+        </div>
+    </div>
+
+    <!-- VISTA 1: DASHBOARD -->
+    <div id="view-dashboard" class="view active container">
+        <div class="top-bar">
+            <h2 class="cyber-title">System Overview</h2>
+            <div class="bell-icon" onclick="toggleNotifPanel()">
+                🔔<span id="notif-badge" class="notif-badge">0</span>
+            </div>
+        </div>
+
+        <!-- MORNING REPORT PANEL -->
+        <div class="panel" id="morning-report" style="border-color: #ffd700; box-shadow: 0 0 25px rgba(255,215,0,0.1); background: rgba(255,215,0,0.05); display:none;">
+            <h3 style="color:#ffd700; margin-top:0; text-align:center; font-family:'Orbitron', sans-serif; font-size:1.1rem; text-shadow: 0 0 10px rgba(255,215,0,0.6);">✨ NIGHTSHIFT REPORT</h3>
+            <p style="text-align:center; color:#fff; font-size:0.85rem; margin-bottom:15px;">Mentre dormivi (8 ore stimate), i tuoi asset hanno generato passivamente:</p>
+            
+            <div class="total-net-worth mono-num" id="night-total" style="font-size: 2.2rem; color: #fff; text-shadow: 0 0 15px rgba(255,255,255,0.4); margin-bottom: 15px;">+ € 0.000</div>
+            
+            <div class="grid-3" style="text-align:center; background: rgba(0,0,0,0.4); padding: 10px; border-radius: 4px; border: 1px dashed rgba(255,215,0,0.3);">
+                <div>
+                    <span style="font-size:0.7rem; color:var(--neon-atlas); display:block; font-weight:bold;">ATLAS</span>
+                    <strong class="mono-num" id="night-atlas" style="font-size:0.95rem; color:#fff;">+0.00</strong>
+                </div>
+                <div style="border-left: 1px solid rgba(255,255,255,0.1); border-right: 1px solid rgba(255,255,255,0.1);">
+                    <span style="font-size:0.7rem; color:var(--neon-ing); display:block; font-weight:bold;">ING (Netto)</span>
+                    <strong class="mono-num" id="night-ing" style="font-size:0.95rem; color:#fff;">+0.00</strong>
+                </div>
+                <div>
+                    <span style="font-size:0.7rem; color:var(--neon-klarna); display:block; font-weight:bold;">KLARNA (Lordo)</span>
+                    <strong class="mono-num" id="night-klarna" style="font-size:0.95rem; color:#fff;">+0.00</strong>
+                </div>
+            </div>
+            
+            <p style="text-align:center; color:#ffd700; font-size:0.85rem; margin-top:15px; margin-bottom:0; font-weight:bold; letter-spacing:1px; text-transform: uppercase;">Il denaro non dorme mai. 💪</p>
+        </div>
+        
+        <div class="panel" style="border-color: rgba(255,255,255,0.25); box-shadow: 0 0 30px rgba(255,255,255,0.05), inset 0 0 20px rgba(255,255,255,0.05);">
+            
+            <label style="text-align:center; color:#fff; font-size:1rem; letter-spacing: 3px;">PATRIMONIO LIQUIDO (Disponibile)</label>
+            <div class="total-net-worth mono-num" id="dash-liquido" style="color: #39ff14; text-shadow: 0 0 20px rgba(57,255,20,0.5);">€ 0.000</div>
+            
+            <label style="text-align:center; color:var(--text-muted); font-size:0.8rem; letter-spacing: 2px; margin-top:15px;">FUTURO IN MATURAZIONE</label>
+            <div class="total-net-worth mono-num" id="dash-maturazione" style="font-size: 1.8rem; color: var(--neon-intesa); text-shadow: 0 0 15px rgba(0,243,255,0.5); margin-bottom: 5px;">+ € 0.000</div>
+            <div style="text-align:center; font-size:0.75rem; color:var(--text-muted); margin-bottom:15px;">
+                Controvalore Lordo Totale (Solo Interessi): <span id="dash-maturazione-lordo" class="mono-num" style="color:#fff;">+ € 0.000</span>
+            </div>
+            
+            <div style="margin-top: 15px; padding-top: 15px; border-top: 1px dashed rgba(255,255,255,0.15);">
+                
+                <label style="color:var(--text-muted); font-size:0.8rem; margin-bottom:10px;">Dettaglio Asset Dinamici</label>
+                
+                <div class="list-item" style="padding: 5px 0; border: none;">
+                    <span style="font-size: 0.95rem; color: var(--neon-intesa); font-weight:600;">Intesa San Paolo (Liquido)</span>
+                    <strong class="mono-num" id="dash-intesa">€ 0.000</strong>
+                </div>
+                <div class="list-item" style="padding: 5px 0; border: none;">
+                    <span style="font-size: 0.95rem; color: var(--neon-paypal); font-weight:600;">PayPal (Liquido)</span>
+                    <strong class="mono-num" id="dash-paypal">€ 0.000</strong>
+                </div>
+                
+                <div class="list-item" style="padding: 5px 0; border: none; margin-top:5px;">
+                    <span style="font-size: 0.95rem; color: var(--neon-klarna); font-weight:600;">Klarna (Capitale Versato)</span>
+                    <strong class="mono-num" id="dash-klarna-cap">€ 0.000</strong>
+                </div>
+                <div class="list-item" style="padding: 0; border: none; margin-bottom:2px;">
+                    <span style="font-size: 0.75rem; color: var(--text-muted);">↳ Cashback (In attesa)</span>
+                    <strong class="mono-num" style="font-size: 0.85rem; color:#fff" id="dash-klarna-cashback">+ € 0.000</strong>
+                </div>
+                <div class="list-item" style="padding: 0; border: none; margin-bottom:5px;">
+                    <span style="font-size: 0.75rem; color: var(--text-muted);">↳ Interesse in attesa Lordo (1° mese)</span>
+                    <strong class="mono-num" style="font-size: 0.85rem; color:var(--neon-klarna)" id="dash-klarna-int">+ € 0.000</strong>
+                </div>
+
+                <div class="list-item" style="padding: 5px 0; border: none; margin-top:5px;">
+                    <span style="font-size: 0.95rem; color: var(--neon-ing); font-weight:600;">ING Caveau (Capitale Versato)</span>
+                    <strong class="mono-num" id="dash-ing-cap">€ 0.000</strong>
+                </div>
+                <div class="list-item" style="padding: 0; border: none; margin-bottom:5px;">
+                    <span style="font-size: 0.75rem; color: var(--text-muted);">↳ Interesse in attesa del 31 Dic</span>
+                    <strong class="mono-num" style="font-size: 0.85rem; color:var(--neon-ing)" id="dash-ing-int">+ € 0.000</strong>
+                </div>
+
+                <div class="list-item" style="padding: 5px 0; border: none; margin-top:5px;">
+                    <span style="font-size: 0.95rem; color: var(--neon-atlas); font-weight:600;">Atlas (in €)</span>
+                    <strong class="mono-num" id="dash-atlas">€ 0.000</strong>
+                </div>
+
+                <div class="list-item" style="padding: 5px 0; border: none; margin-top:10px; border-top: 1px solid rgba(255,255,255,0.05); padding-top:10px;">
+                    <span style="font-size: 0.95rem; color: #ff003c; font-weight:600;">Uscite Imminenti (Prossimi 30gg)</span>
+                    <strong class="mono-num" style="color: #ff003c;" id="dash-scadenze">- € 0.000</strong>
+                </div>
+                
+                <div class="list-item" style="padding: 5px 0; border: none; margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 10px;">
+                    <span style="font-size: 0.85rem; color: var(--text-main); font-weight:bold; letter-spacing: 1px;">TOTALE ASSOLUTO (Netto Uscite 30gg)</span>
+                    <strong class="mono-num" style="font-size: 1.1rem; color:#fff;" id="dashTotaleComplessivo">€ 0.000</strong>
+                </div>
+            </div>
+        </div>
+
+        <h3 class="cyber-title">Status Finanziamenti</h3>
+        <div class="panel">
+            <div class="progress-container">
+                <div class="progress-info">
+                    <span style="color: var(--neon-intesa); font-weight: bold; letter-spacing:1px;">XME Prestito (Auto)</span>
+                    <span class="mono-num" id="prog-auto-perc" style="color:#fff; text-shadow:0 0 5px #fff;">0.00%</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-fill" id="prog-auto-fill" style="width: 0%; background: var(--neon-intesa); box-shadow: 0 0 15px var(--neon-intesa);"></div>
+                </div>
+                <div class="progress-info" style="color: var(--text-muted); font-size: 0.85rem; margin-top: 8px;">
+                    <span class="mono-num" id="prog-auto-res">Residuo: € 15.308,49</span>
+                    <span class="badge intesa" style="font-size:0.7rem;">TARGET: MAG-GIU</span>
+                </div>
+            </div>
+
+            <div class="progress-container" style="margin-bottom:0; margin-top:30px;">
+                <div class="progress-info">
+                    <span style="color: var(--neon-intesa); font-weight: bold; letter-spacing:1px;">XME SpensieRata</span>
+                    <span class="mono-num" id="prog-spensy-perc" style="color:#fff; text-shadow:0 0 5px #fff;">0.00%</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-fill" id="prog-spensy-fill" style="width: 0%; background: var(--neon-intesa); box-shadow: 0 0 15px var(--neon-intesa);"></div>
+                </div>
+                <div class="progress-info" style="color: var(--text-muted); font-size: 0.85rem; margin-top: 8px;">
+                    <span class="mono-num" id="prog-spensy-res">Residuo: € 2.644,50</span>
+                    <span class="mono-num">Totale: € 3.628,50</span>
+                </div>
+            </div>
+        </div>
+
+        <h3 class="cyber-title">Prossime Scadenze</h3>
+        <div id="listaScadenzeDash"></div>
+    </div>
+
+    <!-- VISTA 2: LAVORO & BUSTA PAGA -->
+    <div id="view-lavoro" class="view container">
+        <h2 class="cyber-title" style="color:var(--neon-work)">Registro Busta Paga</h2>
+        
+        <div class="panel work">
+            <label style="color:var(--neon-work); font-weight:bold;">Parametri Fissi</label>
+            <div class="grid-3">
+                <div>
+                    <label>Oraria (€)</label>
+                    <input type="number" id="bp-paga" placeholder="10.50" value="10.50">
+                </div>
+                <div>
+                    <label>Tasse (%)</label>
+                    <input type="number" id="bp-tasse" placeholder="27" value="27">
+                </div>
+                <div>
+                    <label>Rimborsi</label>
+                    <input type="number" id="bp-rimborsi" placeholder="0" value="0">
+                </div>
+            </div>
+        </div>
+
+        <div class="panel work">
+            <label style="color:var(--neon-work); font-weight:bold; margin-bottom:15px;">Gestione Turni</label>
+            <input type="date" id="turno-data">
+            
+            <div style="border-bottom: 1px dashed rgba(255,255,255,0.15); padding-bottom: 20px; margin-bottom: 20px;">
+                <label style="color:#fff; font-size:0.8rem; margin-bottom:10px;">Turno Standard</label>
+                <div class="grid-2">
+                    <div>
+                        <label>Ora Inizio</label>
+                        <input type="time" id="turno-inizio" value="08:00">
+                    </div>
+                    <div>
+                        <label>Ora Fine</label>
+                        <input type="time" id="turno-fine" value="16:00">
+                    </div>
+                </div>
+                <div class="checkbox-container">
+                    <input type="checkbox" id="turno-straordinario">
+                    <label for="turno-straordinario" style="margin:0; color:#fff;">Turno Interamente Festivo (+30%)</label>
+                </div>
+                <button class="work-btn" onclick="aggiungiTurno()">Registra Turno</button>
+            </div>
+
+            <div>
+                <label style="color:#fff; font-size:0.8rem; margin-bottom: 15px;">Extra Rapido (+30%)</label>
+                <div class="grid-4">
+                    <button class="work-btn" style="padding: 10px; font-size: 0.95rem; text-shadow:none;" onclick="aggiungiExtraRapido(0.5)">+30m</button>
+                    <button class="work-btn" style="padding: 10px; font-size: 0.95rem; text-shadow:none;" onclick="aggiungiExtraRapido(1)">+1h</button>
+                    <button class="work-btn" style="padding: 10px; font-size: 0.95rem; text-shadow:none;" onclick="aggiungiExtraRapido(1.5)">+1.5h</button>
+                    <button class="work-btn" style="padding: 10px; font-size: 0.95rem; text-shadow:none;" onclick="aggiungiExtraRapido(2)">+2h</button>
+                </div>
+            </div>
+        </div>
+
+        <h3 class="cyber-title" style="color:var(--neon-work);">Database Mensile</h3>
+        
+        <input type="month" id="filter-mese" value="2026-07" onchange="renderTurni()">
+
+        <div class="panel" id="lista-turni" style="max-height: 300px; overflow-y: auto;"></div>
+
+        <div class="panel" style="border-color:var(--neon-work); box-shadow: 0 0 25px rgba(255, 170, 0, 0.15), inset 0 0 15px rgba(255, 170, 0, 0.05);">
+            <h3 style="color:var(--neon-work); text-align:center; margin-top:0; font-family:'Orbitron', sans-serif;">PROIEZIONE MESE</h3>
+            <div class="list-item"><span>Ore Ordinarie:</span> <strong class="mono-num" id="res-ore-ord">0h</strong></div>
+            <div class="list-item"><span>Ore Notturne (+25%):</span> <strong class="mono-num" id="res-ore-nott">0h</strong></div>
+            <div class="list-item"><span>Lordo Mese:</span> <strong class="mono-num" id="res-lordo">€ 0.00</strong></div>
+            <div class="list-item"><span>Trattenute:</span> <strong class="mono-num" style="color:#ff003c" id="res-tasse">- € 0.00</strong></div>
+            <div class="list-item" style="border:none; margin-top:10px; font-size:1.8rem; color:#fff;">
+                <span>NETTO:</span> <strong class="mono-num" id="res-netto" style="text-shadow: 0 0 15px rgba(255,170,0,0.6);">€ 0.00</strong>
+            </div>
+        </div>
+    </div>
+
+    <!-- VISTA 3: BANK E CONTI -->
+    <div id="view-bank" class="view container">
+        
+        <h2 class="cyber-title" style="color:var(--neon-intesa)">Liquidità Diretta</h2>
+        <div class="panel">
+            <div style="margin-bottom: 15px;">
+                <label style="color:#fff; font-size:0.8rem;">Intesa San Paolo</label>
+                <input type="number" step="0.01" id="saldo-intesa" placeholder="0.00" onchange="aggiornaSaldoManuale('intesa', this.value)">
+            </div>
+            <div style="margin-bottom: 15px;">
+                <label style="color:#fff; font-size:0.8rem;">PayPal</label>
+                <input type="number" step="0.01" id="saldo-paypal" placeholder="0.00" onchange="aggiornaSaldoManuale('paypal', this.value)">
+            </div>
+            
+            <!-- MOTORE KLARNA -->
+            <div style="margin-bottom: 15px; padding: 15px; background:rgba(255, 179, 198, 0.05); border: 1px dashed var(--neon-klarna); border-radius: 6px;">
+                <label id="secret-klarna" style="color:var(--neon-klarna); font-size:0.85rem; margin-bottom: 5px; cursor:pointer;">Klarna - Ticker Mensile (Lordo App)</label>
+                
+                <!-- PANNELLO SEGRETO KLARNA -->
+                <div id="klarna-edit-panel" style="display:none; margin-bottom:15px; padding:15px; background:rgba(0,0,0,0.5); border: 1px solid rgba(255, 179, 198, 0.3); border-radius: 6px;">
+                    <label style="color:#fff;">Tasso Lordo (Es: 0.0205 per 2.05%)</label>
+                    <input type="number" step="0.0001" id="edit-klarna-rate">
+                    
+                    <label style="color:#fff;">Offset Interesse Lordo Diretto (€)</label>
+                    <input type="number" step="0.01" id="edit-klarna-offset" placeholder="Valore di offset...">
+                    
+                    <div style="margin: 15px 0; border-top: 1px dashed rgba(255,179,198,0.3); padding-top:15px;">
+                        <label style="color:var(--neon-klarna); font-weight:bold;">📝 Editing Manuale Segreto</label>
+                        <p style="font-size:0.7rem; color:var(--text-muted); margin-top:0;">Vuoi che l'interesse mostri esattamente una certa cifra? Inseriscila qui sotto e il sistema calcolerà l'offset di allineamento per te.</p>
+                        <input type="number" step="0.01" id="edit-klarna-force" placeholder="Forza Valore Esatto (es. 0.90)">
+                    </div>
+
+                    <button onclick="salvaModificheKlarna()" style="border-color:var(--neon-klarna); color:var(--neon-klarna); background:rgba(255, 179, 198, 0.1); padding: 10px;">Salva Dati Nascosti</button>
+                </div>
+                
+                <div class="grid-2" style="margin-bottom:10px;">
+                    <div>
+                        <label style="color:#fff; font-size:0.75rem;">Capitale Versato (€)</label>
+                        <input type="number" step="0.01" id="saldo-klarna" placeholder="0.00" onchange="aggiornaSaldoManuale('klarna', this.value)" style="margin-bottom: 0;">
+                    </div>
+                    <div>
+                        <label style="color:#fff; font-size:0.75rem;">Registra Cashback</label>
+                        <div style="display:flex;">
+                            <input type="number" step="0.01" id="klarna-cashback-input" placeholder="+ 1.50" style="margin-bottom: 0; border-radius:4px 0 0 4px; padding:10px;">
+                            <button onclick="aggiungiCashbackKlarna()" style="padding: 10px; width:auto; border-radius: 0 4px 4px 0; border-color:var(--neon-klarna); color:var(--neon-klarna); background:rgba(255, 179, 198, 0.1); clip-path:none;">+</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div style="text-align:left; margin-bottom: 15px; font-size:0.8rem; color:var(--text-muted);">
+                    Cashback in attesa: <strong id="klarna-cashback-totale" style="color:#fff;">€ 0.00</strong>
+                    <button onclick="prelevaCashbackKlarna()" style="background:transparent; border:none; color:var(--neon-klarna); cursor:pointer; font-size:0.7rem; padding:0; margin-left:10px; width:auto; clip-path:none; font-weight:bold;">(Versa nel Capitale)</button>
+                </div>
+
+                <div style="margin-top:15px; padding-top:15px; border-top: 1px dashed rgba(255,179,198,0.2); text-align:center;">
+                    <label style="color:var(--text-muted); font-size:0.75rem;">Interesse Lordo in maturazione (Netto calcolato il 1° del mese)</label>
+                    <div class="mono-num" style="font-size: 2rem; color: var(--neon-klarna); text-shadow: 0 0 15px rgba(255, 179, 198, 0.6);" id="klarna-ticker">+ € 0.000000</div>
+                </div>
+            </div>
+
+            <div style="margin-bottom: 5px;">
+                <label style="color:var(--neon-ing); font-size:0.8rem;">ING (Solo Capitale Versato)</label>
+                <input type="text" id="saldo-ing-display" readonly style="color:var(--neon-ing); background:rgba(0,0,0,0.5); cursor:not-allowed;" value="€ 0.00">
+            </div>
+        </div>
+
+        <h2 class="cyber-title" style="color:var(--neon-ing)" id="secret-ing">Caveau ING</h2>
+        
+        <div class="panel ing" style="text-align: center;">
+            <label style="color: var(--neon-ing); margin-bottom:10px;">Interessi in maturazione (Auto-Versato il 31 Dic)</label>
+            <div class="mono-num" style="font-size: 2.2rem; color: var(--neon-ing); text-shadow: 0 0 20px rgba(255,98,0,0.6); margin-bottom: 20px;" id="ing-ticker">+ € 0.000000</div>
+            
+            <div style="text-align: left; margin-bottom: 15px;">
+                <span style="display: block; font-size: 0.8rem; color: var(--text-muted); letter-spacing:1px;">CAPITALE VERSATO (LIQUIDO)</span>
+                <strong class="mono-num" style="font-size: 1.6rem; color:#fff;" id="ing-capitale">€ 0.00</strong>
+            </div>
+        </div>
+
+        <div class="panel ing" id="ing-form" style="display:none;">
+            <label>Data Versamento</label>
+            <input type="date" id="ing-data">
+            <label>Importo</label>
+            <input type="number" id="ing-importo" placeholder="Es. 1500">
+            <button class="ing-btn" onclick="aggiungiIng()">Registra Transazione</button>
+        </div>
+        
+        <div class="panel" id="ing-lock" style="text-align:center; display:none; border-color:#333;">
+            <span style="font-size:2.5rem; display:block; margin-bottom:15px; filter: grayscale(1); opacity:0.5;">🔒</span>
+            <label style="color:#555; letter-spacing:3px;">TIME LOCK ENGAGED</label>
+        </div>
+
+        <h3 class="cyber-title" style="color:var(--neon-ing);">Registro ING</h3>
+        <div class="panel" id="ing-lista" style="max-height: 250px; overflow-y: auto;"></div>
+
+        <h2 class="cyber-title" style="margin-top:30px; color:var(--text-main)">Storico Snapshot (90 Giorni)</h2>
+        <div class="panel">
+            <div style="text-align:center; margin-bottom:10px; display:flex; gap:5px; justify-content:center; flex-wrap:wrap;">
+                <button class="chart-filter-btn" style="border:1px solid #fff; color:#fff;" onclick="filtraGrafico('Tutti')">Tutti</button>
+                <button class="chart-filter-btn" style="border:1px solid var(--neon-intesa); color:var(--neon-intesa);" onclick="filtraGrafico('Intesa')">Intesa</button>
+                <button class="chart-filter-btn" style="border:1px solid var(--neon-klarna); color:var(--neon-klarna);" onclick="filtraGrafico('Klarna')">Klarna</button>
+                <button class="chart-filter-btn" style="border:1px solid var(--neon-ing); color:var(--neon-ing);" onclick="filtraGrafico('ING')">ING</button>
+                <button class="chart-filter-btn" style="border:1px solid var(--neon-atlas); color:var(--neon-atlas);" onclick="filtraGrafico('Atlas')">Atlas</button>
+            </div>
+            <div class="chart-container">
+                <canvas id="storicoChart"></canvas>
+            </div>
+            <div id="storico-lista" style="max-height: 200px; overflow-y: auto; border-top:1px dashed rgba(255,255,255,0.1); padding-top:10px;"></div>
+        </div>
+
+        <h2 class="cyber-title" style="margin-top:30px; color:var(--neon-intesa)">Trasferimento Fondi</h2>
+        <div class="panel">
+            <div class="grid-2">
+                <div>
+                    <label>Da (Origine)</label>
+                    <select id="trasf-da">
+                        <option value="Atlas">Atlas (in $)</option>
+                        <option value="Intesa">Intesa San Paolo</option>
+                        <option value="PayPal">PayPal</option>
+                        <option value="ING">ING</option>
+                        <option value="Klarna">Klarna</option>
+                    </select>
+                </div>
+                <div>
+                    <label>A (Destinazione)</label>
+                    <select id="trasf-a">
+                        <option value="Intesa">Intesa San Paolo</option>
+                        <option value="PayPal">PayPal</option>
+                        <option value="ING">ING</option>
+                        <option value="Klarna">Klarna</option>
+                    </select>
+                </div>
+            </div>
+            <input type="number" id="trasf-importo" placeholder="Importo da spostare">
+            <button onclick="eseguiTrasferimento()">Esegui Trasferimento</button>
+            <div id="lista-trasferimenti" style="margin-top: 20px;"></div>
+        </div>
+    </div>
+
+    <!-- VISTA 4: ATLAS -->
+    <div id="view-atlas" class="view container">
+        
+        <h2 class="cyber-title" style="color:var(--neon-atlas)">Atlas Engine</h2>
+        <div class="panel atlas" style="text-align: center;">
+            
+            <div class="mono-num" style="font-size: 2.5rem; color: var(--neon-atlas); text-shadow: 0 0 20px rgba(57,255,20,0.6); margin-bottom: 5px;" id="atlas-ticker">$ 0.000000</div>
+            <div class="mono-num" style="font-size: 1.8rem; color: #fff; text-shadow: 0 0 15px rgba(255,255,255,0.4); margin-bottom: 20px;" id="atlas-ticker-eur">€ 0.000000</div>
+            
+            <div class="tasso-cambio-container">
+                <span style="font-size: 0.8rem; color: var(--text-muted); letter-spacing: 1px;">TASSO USD/EUR (AUTO-SYNC):</span>
+                <input type="number" step="0.001" id="tasso-cambio" value="0.92" style="width: 80px; padding: 5px; margin: 0; text-align: center; font-size: 1rem; color: var(--neon-atlas); border-color: rgba(57,255,20,0.5);" onchange="aggiornaTassoManuale()">
+            </div>
+            
+            <div id="srb-banner" class="srb-status">
+                <span id="srb-indicator-text">Sincronizzazione orologio interno...</span>
+            </div>
+
+            <div class="atlas-grid">
+                <div class="atlas-box" style="border-color: rgba(255,255,255,0.3); background:rgba(255,255,255,0.05);">
+                    <span>COM</span>
+                    <strong id="at-com" style="color:#fff">235</strong>
+                    <button style="margin-top: 8px; padding: 5px; width:100%; border-color: rgba(255,255,255,0.3); color: #fff; background: rgba(255,255,255,0.05); border-radius:4px; font-size: 0.75rem; clip-path:none;" onclick="incrementaTerreno('com')">+ 1</button>
+                </div>
+                <div class="atlas-box" style="border-color: rgba(0,243,255,0.5); background:rgba(0,243,255,0.05);">
+                    <span>RAR</span>
+                    <strong id="at-rar" style="color:#00f3ff; text-shadow:0 0 5px #00f3ff;">149</strong>
+                    <button style="margin-top: 8px; padding: 5px; width:100%; border-color: rgba(0,243,255,0.5); color: #00f3ff; background: rgba(0,243,255,0.05); border-radius:4px; font-size: 0.75rem; clip-path:none;" onclick="incrementaTerreno('rar')">+ 1</button>
+                </div>
+                <div class="atlas-box" style="border-color: rgba(255,0,255,0.5); background:rgba(255,0,255,0.05);">
+                    <span>EPI</span>
+                    <strong id="at-epi" style="color:#ff00ff; text-shadow:0 0 5px #ff00ff;">80</strong>
+                    <button style="margin-top: 8px; padding: 5px; width:100%; border-color: rgba(255,0,255,0.5); color: #ff00ff; background: rgba(255,0,255,0.05); border-radius:4px; font-size: 0.75rem; clip-path:none;" onclick="incrementaTerreno('epi')">+ 1</button>
+                </div>
+                <div class="atlas-box" style="border-color: #ffd700; background:rgba(255,215,0,0.05);">
+                    <span>LEG</span>
+                    <strong id="at-leg" style="color:#ffd700; text-shadow:0 0 8px #ffd700;">27</strong>
+                    <button style="margin-top: 8px; padding: 5px; width:100%; border-color: #ffd700; color: #ffd700; background: rgba(255,215,0,0.05); border-radius:4px; font-size: 0.75rem; clip-path:none;" onclick="incrementaTerreno('leg')">+ 1</button>
+                </div>
+            </div>
+            
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 25px;">
+                <div style="text-align: left;">
+                    <span style="display: block; font-size: 0.8rem; color: var(--text-muted); letter-spacing:1px;">TOTALE PARCELLE</span>
+                    <strong class="mono-num" style="font-size: 1.8rem; color:#fff;" id="at-tot">491</strong>
+                </div>
+                <div>
+                    <button style="width: auto; padding: 10px 15px; border-color: var(--neon-atlas); color: var(--neon-atlas); background: rgba(57,255,20,0.1); clip-path:none; border-radius:6px; font-size:0.85rem;" onclick="toggleAtlasEdit()">⚙ Modifica Valori</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel atlas" id="atlas-edit-panel" style="display:none; margin-top: 15px;">
+            <label style="color: var(--neon-atlas); margin-bottom:15px;">Modifica Valori</label>
+            <div class="grid-2">
+                <div><label>Comuni</label><input type="number" id="edit-at-com"></div>
+                <div><label>Rari</label><input type="number" id="edit-at-rar"></div>
+                <div><label>Epici</label><input type="number" id="edit-at-epi"></div>
+                <div><label>Leggendari</label><input type="number" id="edit-at-leg"></div>
+                <div style="grid-column: span 2;"><label>Rent Base Attuale ($)</label><input type="number" step="0.000001" id="edit-at-rent"></div>
+            </div>
+            <button style="border-color: var(--neon-atlas); color: var(--neon-atlas); background: rgba(57,255,20,0.1);" onclick="salvaModificheAtlas()">Salva Modifiche</button>
+        </div>
+    </div>
+
+    <!-- VISTA 5: SCADENZE E BOLLETTE -->
+    <div id="view-scadenze" class="view container">
+        
+        <div class="panel carta" style="margin-bottom:20px;">
+            <label style="color:var(--neon-carta); text-align:center; font-family:'Orbitron', sans-serif;">SOMMARIO CARTA DI CREDITO</label>
+            <div class="total-net-worth mono-num" id="totale-carta" style="font-size: 2.2rem; color: #ff003c; text-shadow: 0 0 15px rgba(255,0,60,0.5); margin-bottom:5px;">€ 0.00</div>
+            <div style="text-align:center; font-size:0.8rem; color:var(--text-muted);">Proiezione totale addebito per il 15 del mese<br>(Sulla base delle scadenze programmate per "Carta")</div>
+        </div>
+
+        <h2 class="cyber-title">Gestione Abbonamenti & Rate</h2>
+        <div class="panel">
+            <input type="text" id="scad-nome" placeholder="ID Spesa (es. Bolletta o Rata)">
+            <div class="grid-2">
+                <select id="scad-conto">
+                    <option value="Intesa">Intesa San Paolo</option>
+                    <option value="Carta">Carta di Credito (15 del mese)</option>
+                    <option value="Klarna">Klarna</option>
+                    <option value="PayPal">PayPal</option>
+                    <option value="ING">ING</option>
+                </select>
+                <input type="date" id="scad-data">
+            </div>
+            
+            <div class="grid-2">
+                <input type="number" id="scad-importo" placeholder="Importo">
+                <div class="checkbox-container" style="margin-bottom:15px; padding:10px; border-color:var(--neon-atlas);">
+                    <input type="checkbox" id="scad-is-usd" style="accent-color:var(--neon-atlas);">
+                    <label for="scad-is-usd" style="margin:0; color:var(--neon-atlas);">Valuta USD ($)</label>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <select id="scad-tipo">
+                    <option value="singola">Una Tantum</option>
+                    <option value="infinita">Mensile (Infinita)</option>
+                    <option value="rate">Mensile (A Rate)</option>
+                </select>
+                <input type="number" id="scad-rate" placeholder="N° Rate Totali" style="display:none;">
+            </div>
+
+            <button onclick="aggiungiScadenza()">Programma Scadenza</button>
+        </div>
+        
+        <div id="lista-scadenze-full"></div>
+    </div>
+
+    <!-- VISTA 6: ANALISI E OTTIMIZZAZIONE -->
+    <div id="view-analisi" class="view container">
+
+        <h2 class="cyber-title" style="color:var(--neon-ing)">Obiettivo Risparmio (Caveau ING)</h2>
+        <div class="panel ing">
+            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:15px;">Simula versamenti periodici nel tuo Caveau ING (Interesse 4% Lordo annuo) per stimare il capitale futuro.</p>
+            <div class="grid-2">
+                <div>
+                    <label>Versamento Mensile (€)</label>
+                    <input type="number" id="sim-versamento" value="1100" oninput="calcolaProiezione()">
+                </div>
+                <div>
+                    <label>Mesi di Proiezione</label>
+                    <input type="number" id="sim-mesi" value="12" oninput="calcolaProiezione()">
+                </div>
+            </div>
+            <div class="list-item"><span>Capitale Fisico Accumulato:</span> <strong id="sim-capitale" class="mono-num">€ 0.00</strong></div>
+            <div class="list-item"><span>Interessi Netti Generati:</span> <strong id="sim-interessi" class="mono-num" style="color:var(--neon-ing);">+ € 0.00</strong></div>
+            <div class="list-item" style="border-top:1px dashed rgba(255, 98, 0, 0.3); margin-top:10px; padding-top:15px;">
+                <span style="font-weight:bold;">TOTALE CAVEAU PREVISTO:</span> 
+                <strong id="sim-totale" class="mono-num" style="font-size:1.6rem; color:#fff;">€ 0.00</strong>
+            </div>
+        </div>
+
+        <h2 class="cyber-title" style="margin-top:30px; color:var(--neon-analysis)">Ottimizzazione Fiscale</h2>
+        <div class="panel analysis">
+            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:15px;">
+                Proiezione fiscale annualizzata basata sul registro turni e sui parametri orari attuali.
+            </p>
+            <div class="list-item"><span>Lordo Annuo Stimato:</span> <strong id="ana-lordo" class="mono-num">€ 0.00</strong></div>
+            <div class="list-item"><span>Totale Trattenute Tasse:</span> <strong id="ana-tasse" class="mono-num" style="color:#ff003c;">- € 0.00</strong></div>
+            <div class="list-item"><span>Rimborsi Aggiuntivi:</span> <strong id="ana-rimborsi" class="mono-num" style="color:#39ff14;">+ € 0.00</strong></div>
+            
+            <div class="list-item" style="border-top:1px dashed rgba(184, 0, 255, 0.3); margin-top:10px; padding-top:15px;">
+                <span style="font-weight:bold;">NETTO ANNUO STIMATO:</span> 
+                <strong id="ana-netto" class="mono-num" style="font-size:1.6rem; color:var(--neon-analysis); text-shadow:0 0 10px rgba(184, 0, 255, 0.4);">€ 0.00</strong>
+            </div>
+        </div>
+
+        <h2 class="cyber-title" style="margin-top:30px; color:var(--neon-work)">Finanziamenti & Credito</h2>
+        <div class="panel work">
+            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:15px;">
+                Valutazione dell'abbattimento debiti e monitoraggio della "Readiness" per agevolare l'accesso a futuri finanziamenti o mutui nel periodo Maggio-Giugno.
+            </p>
+            
+            <div class="list-item">
+                <span>Indebitamento Residuo (Auto + Spensie):</span>
+                <strong id="ana-debiti-tot" class="mono-num" style="color:#ff003c;">€ 0.00</strong>
+            </div>
+            <div class="list-item">
+                <span>Copertura Liquida Attuale:</span>
+                <strong id="ana-copertura" class="mono-num">0.00%</strong>
+            </div>
+
+            <div class="progress-container" style="margin-top:25px; margin-bottom:10px;">
+                <div class="progress-info">
+                    <span style="color: var(--neon-work); font-weight:bold; letter-spacing:1px;">Target Mutuo Readiness</span>
+                    <span class="mono-num" id="ana-readiness-perc" style="color:#fff;">0.00%</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-fill" id="ana-readiness-fill" style="width: 0%; background: var(--neon-work); box-shadow: 0 0 15px var(--neon-work);"></div>
+                </div>
+                <div class="progress-info" style="color: var(--text-muted); font-size: 0.75rem; margin-top: 8px;">
+                    <span>Monitora l'estinzione del prestito veicolo come pre-requisito per il via libera bancario.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM NAVBAR -->
+    <div class="bottom-nav">
+        <div class="nav-item active" onclick="switchView('dashboard', this)">Dash</div>
+        <div class="nav-item" onclick="switchView('lavoro', this)">Work</div>
+        <div class="nav-item" onclick="switchView('bank', this)">Bank</div>
+        <div class="nav-item" onclick="switchView('atlas', this)">Atlas</div>
+        <div class="nav-item" onclick="switchView('scadenze', this)">Bills</div>
+        <div class="nav-item" onclick="switchView('analisi', this)" style="color:var(--neon-analysis);">Analysis</div>
+    </div>
+
+    <script>
+        // INIT FIREBASE FIRESTORE
+        const firestoreDB = firebase.firestore();
+        const docRef = firestoreDB.collection('nexus_app').doc('user_data');
+        
+        // Default temporaneo prima del cloud
+        let db = {
+            tassoCambio: 0.92,
+            balances: { intesa: 0.00, paypal: 0.00, klarna: 0.00 },
+            ing: [],
+            trasferimenti: [],
+            notifiche: [],
+            scadenze: [],
+            storico: [],
+            notif_threshold: 1.0,
+            last_notified_milestone: 0,
+            klarna_rate: 0.0205,
+            klarna_offset: 0,
+            klarna_cashback: 0,
+            klarna_last_payout: "2026-07",
+            ing_last_payout: 2025,
+            turni: [
+                { id: 101, data: "2026-07-01", inizio: "08:00", fine: "16:00", oreOrd: 8, oreNott: 0, speciale: false, isQuick: false }
+            ],
+            atlas: { comuni: 235, rari: 149, epici: 80, leggendari: 27, rent_base: 8.14940060, last_update: Date.now() },
+            mutui: {
+                auto: { totale: 20000.00, residuo: 15308.49 },
+                spensie: { totale: 3628.50, residuo: 2644.50 }
+            }
+        };
+
+        // Funzione SalvaDB aggiornata (Salva in Background su Firestore e su LocalStorage come backup)
+        function salvaDB() {
+            localStorage.setItem('nexus_sartoriale_v15', JSON.stringify(db)); 
+            docRef.set(db).catch(err => console.error("Errore salvataggio Cloud:", err));
+        }
+
+        let totalBustaPagaNetto = 0;
+        let totaleMesiRegistrati = 0; 
+        let totalAtlasRent = 0;
+        let capitaleIngGlobale = 0;
+        let totaleComplessivoMemoria = 0;
+        let storicoChartInstance = null; 
+        let engineInterval = null;
+
+        // INIZIALIZZAZIONE CLOUD ASINCRONA
+        async function initNexusCloud() {
+            try {
+                const docSnap = await docRef.get();
+                if (docSnap.exists) {
+                    db = docSnap.data();
+                    console.log("🚀 Dati Nexus caricati dal Cloud!");
+                } else {
+                    console.log("☁️ Nessun dato in Cloud, tentativo di migrazione da Locale...");
+                    let localDb = JSON.parse(localStorage.getItem('nexus_sartoriale_v14')) || JSON.parse(localStorage.getItem('nexus_sartoriale_v13'));
+                    if(localDb) {
+                        db = localDb;
+                    }
+                    await docRef.set(db);
+                }
+                
+                // Mappa i valori a schermo
+                document.getElementById('tasso-cambio').value = db.tassoCambio.toFixed(3);
+                document.getElementById('saldo-intesa').value = db.balances.intesa;
+                document.getElementById('saldo-paypal').value = db.balances.paypal;
+                document.getElementById('saldo-klarna').value = db.balances.klarna;
+                document.getElementById('notif-threshold').value = db.notif_threshold;
+                
+                // Avvia Interfaccia
+                aggiornaUIAtlas(); gestisciLucchettoING(); renderScadenze(); renderTurni(); renderIngLista(); aggiornaDashboard(); renderTrasferimenti();
+                
+                // Avvia il motore dei calcoli
+                startEngine();
+                
+            } catch (error) {
+                console.error("Errore di connessione a Firebase:", error);
+                alert("Errore di connessione al Cloud. Verrà usata la cache locale.");
+                let fallback = JSON.parse(localStorage.getItem('nexus_sartoriale_v15'));
+                if(fallback) db = fallback;
+                startEngine();
+            }
+        }
+
+
+        // ==========================
+        // UI SCRIPT BASE
+        // ==========================
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSynth(freq, type, duration, vol) {
+            if (audioCtx.state === 'suspended') return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+        function playHover() { playSynth(800, 'sine', 0.1, 0.03); }
+        function playClick() { playSynth(400, 'square', 0.15, 0.05); }
+        function playSwitch() { playSynth(200, 'sawtooth', 0.2, 0.05); }
+        function playNotif() { playSynth(600, 'sine', 0.2, 0.1); setTimeout(() => playSynth(800, 'sine', 0.3, 0.1), 100); }
+        function playSuccess() { playSynth(600, 'sine', 0.1, 0.1); setTimeout(() => playSynth(900, 'sine', 0.2, 0.1), 100); }
+
+        document.body.addEventListener('click', () => { if(audioCtx.state === 'suspended') audioCtx.resume(); }, {once:true});
+
+        document.querySelectorAll('button, .nav-item').forEach(el => {
+            el.addEventListener('mouseenter', playHover);
+            el.addEventListener('click', () => { if(!el.classList.contains('nav-item') && !el.classList.contains('btn-pay') && !el.classList.contains('inline-select')) playClick(); });
+        });
+        
+        // AUTO OVERWRITE ZEROS IN INPUT FIELDS
+        document.body.addEventListener('focusin', (e) => {
+            if (e.target.tagName === 'INPUT' && (e.target.type === 'number' || e.target.type === 'text')) {
+                let val = e.target.value;
+                if (val === '0' || val === '0.00' || val === '0.000000' || val === '0.00000000') {
+                    e.target.dataset.oldVal = val;
+                    e.target.value = '';
+                }
+            }
+        });
+        document.body.addEventListener('focusout', (e) => {
+            if (e.target.tagName === 'INPUT' && (e.target.type === 'number' || e.target.type === 'text')) {
+                if (e.target.value.trim() === '') {
+                    e.target.value = e.target.dataset.oldVal || '0';
+                    e.target.dispatchEvent(new Event('change'));
+                }
+            }
+        });
+
+        function switchView(viewName, element) {
+            playSwitch();
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('view-' + viewName).classList.add('active');
+            element.classList.add('active');
+            if(viewName === 'dashboard') aggiornaDashboard();
+            if(viewName === 'analisi') aggiornaAnalisi();
+            if(viewName === 'bank') renderStorico();
+        }
+
+        const formatMoney = (n) => '€ ' + parseFloat(n).toLocaleString('it-IT', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const formatMoneyMillesimi = (n) => '€ ' + parseFloat(n).toLocaleString('it-IT', {minimumFractionDigits: 3, maximumFractionDigits: 3});
+        
+        const oggi = new Date();
+        document.getElementById('scad-data').valueAsDate = oggi;
+        document.getElementById('ing-data').valueAsDate = oggi;
+        document.getElementById('turno-data').valueAsDate = oggi;
+        
+        const annoMeseAttuale = oggi.getFullYear() + '-' + String(oggi.getMonth() + 1).padStart(2, '0');
+        document.getElementById('filter-mese').value = annoMeseAttuale;
+
+        // ==========================
+        // GESTIONE NOTIFICHE
+        // ==========================
+        function addNotifica(messaggio) {
+            db.notifiche.unshift({ id: Date.now(), text: messaggio, date: new Date().toISOString(), read: false });
+            if(db.notifiche.length > 30) db.notifiche.pop();
+            salvaDB(); renderNotifiche(); playNotif();
+        }
+
+        function toggleNotifPanel() {
+            const p = document.getElementById('notif-panel');
+            p.style.display = p.style.display === 'none' ? 'block' : 'none';
+        }
+
+        function salvaSogliaNotifica() {
+            let s = parseFloat(document.getElementById('notif-threshold').value);
+            if(isNaN(s) || s <= 0) return alert("Inserisci un valore valido");
+            db.notif_threshold = s;
+            salvaDB();
+            alert(`Notifica impostata: verrai avvisato ogni ${s}€ generati passivamente.`);
+        }
+
+        function segnaTutteLette() {
+            db.notifiche.forEach(n => n.read = true);
+            salvaDB(); renderNotifiche();
+        }
+
+        function eliminaNotifica(id) {
+            db.notifiche = db.notifiche.filter(n => n.id !== id);
+            salvaDB();
+            renderNotifiche();
+        }
+
+        function eliminaTutteNotifiche() {
+            if(confirm("Sei sicuro di voler eliminare tutte le notifiche?")) {
+                db.notifiche = [];
+                salvaDB();
+                renderNotifiche();
+            }
+        }
+
+        function renderNotifiche() {
+            let unreadCount = db.notifiche.filter(n => !n.read).length;
+            let badge = document.getElementById('notif-badge');
+            if(unreadCount > 0) {
+                badge.innerText = unreadCount;
+                badge.style.display = 'block';
+            } else {
+                badge.style.display = 'none';
+            }
+            
+            let html = db.notifiche.map(n => `
+                <div class="notif-item ${n.read ? '' : 'unread'}">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
+                        <span class="notif-date" style="margin-bottom:0;">${new Date(n.date).toLocaleString('it-IT', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</span>
+                        <span onclick="eliminaNotifica(${n.id})" style="cursor:pointer; color:#ff003c; font-size:0.9rem;" title="Elimina notifica">✖</span>
+                    </div>
+                    ${n.text}
+                </div>
+            `).join('');
+            document.getElementById('notif-list').innerHTML = html || "<div style='text-align:center; color:#555;'>Nessuna notifica</div>";
+        }
+
+        function aggiornaSaldoManuale(conto, valore) {
+            db.balances[conto] = parseFloat(valore) || 0;
+            salvaDB();
+        }
+
+        async function fetchTassoRealeSilenzioso() {
+            try {
+                const res = await fetch('https://open.er-api.com/v6/latest/USD');
+                const data = await res.json();
+                if(data && data.rates && data.rates.EUR) {
+                    db.tassoCambio = data.rates.EUR;
+                    document.getElementById('tasso-cambio').value = db.tassoCambio.toFixed(3);
+                    salvaDB();
+                    renderScadenze(); 
+                }
+            } catch (e) { console.error("Auto-sync del tasso fallito:", e); }
+        }
+        
+        fetchTassoRealeSilenzioso();
+        setInterval(fetchTassoRealeSilenzioso, 600000);
+
+        function aggiornaTassoManuale() {
+            db.tassoCambio = parseFloat(document.getElementById('tasso-cambio').value) || 0.92;
+            salvaDB();
+            renderScadenze();
+        }
+
+        function calcolaDettaglioOre(start, end) {
+            let [sH, sM] = start.split(':').map(Number);
+            let [eH, eM] = end.split(':').map(Number);
+            let startMin = sH * 60 + sM;
+            let endMin = eH * 60 + eM;
+            if (endMin <= startMin) endMin += 24 * 60; 
+
+            let minOrdinari = 0;
+            let minNotturni = 0;
+
+            for (let m = startMin; m < endMin; m++) {
+                let currentHour = Math.floor((m % (24 * 60)) / 60);
+                if (currentHour >= 6 && currentHour < 22) {
+                    minOrdinari++;
+                } else {
+                    minNotturni++;
+                }
+            }
+            return { ord: minOrdinari / 60, nott: minNotturni / 60 };
+        }
+
+        function aggiungiTurno() {
+            const data = document.getElementById('turno-data').value;
+            const inizio = document.getElementById('turno-inizio').value;
+            const fine = document.getElementById('turno-fine').value;
+            const speciale = document.getElementById('turno-straordinario').checked;
+
+            if(!data || !inizio || !fine) return alert("Inserisci tutti i dati del turno.");
+
+            const oreCalcolate = calcolaDettaglioOre(inizio, fine);
+            db.turni.push({ id: Date.now(), data: data, inizio: inizio, fine: fine, oreOrd: oreCalcolate.ord, oreNott: oreCalcolate.nott, speciale: speciale, isQuick: false });
+            salvaDB();
+            document.getElementById('filter-mese').value = data.substring(0, 7);
+            renderTurni();
+        }
+
+        function aggiungiExtraRapido(ore) {
+            const data = document.getElementById('turno-data').value;
+            if(!data) return alert("Seleziona una data per lo straordinario.");
+            
+            db.turni.push({ id: Date.now(), data: data, inizio: 'EXTRA', fine: '+' + ore + 'h', oreOrd: ore, oreNott: 0, speciale: true, isQuick: true });
+            salvaDB();
+            document.getElementById('filter-mese').value = data.substring(0, 7);
+            renderTurni();
+        }
+
+        function eliminaTurno(id) {
+            db.turni = db.turni.filter(t => t.id !== id);
+            salvaDB();
+            renderTurni();
+        }
+
+        function renderTurni() {
+            const meseSelezionato = document.getElementById('filter-mese').value; 
+            const pagaBase = parseFloat(document.getElementById('bp-paga').value) || 0;
+            const tassePerc = parseFloat(document.getElementById('bp-tasse').value) || 0;
+            const rimborsiFissi = parseFloat(document.getElementById('bp-rimborsi').value) || 0;
+
+            let totOreOrd = 0; let totOreNott = 0; let lordoMese = 0;
+            let turniMese = db.turni.filter(t => t.data.startsWith(meseSelezionato));
+            turniMese.sort((a, b) => new Date(a.data) - new Date(b.data));
+
+            const html = turniMese.map(t => {
+                totOreOrd += t.oreOrd;
+                totOreNott += (t.oreNott || 0);
+
+                let moltiplicatoreSpeciale = t.speciale ? 1.30 : 1.0; 
+                let valoreOrd = t.oreOrd * pagaBase * moltiplicatoreSpeciale;
+                let valoreNott = (t.oreNott || 0) * (pagaBase * 1.25) * moltiplicatoreSpeciale; 
+                
+                lordoMese += (valoreOrd + valoreNott);
+
+                const dataF = new Date(t.data).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+                let testoOrario = t.isQuick ? `<span style="color:var(--neon-work); font-weight:bold;">STR. RAPIDO</span>` : `${t.inizio} - ${t.fine}`;
+                let badge = (!t.isQuick && t.speciale) ? '<span class="badge work" style="margin-left:5px">FEST</span>' : '';
+
+                return `
+                <div class="list-item">
+                    <div>
+                        <span class="mono-num">${dataF}</span>
+                        <span style="margin-left:10px; color:var(--text-muted); font-size:0.9rem;">${testoOrario}</span>
+                        ${badge}
+                    </div>
+                    <div style="display:flex; align-items:center;">
+                        <span style="font-size:0.8rem; margin-right:10px; color:#fff;">${(t.oreOrd + (t.oreNott || 0)).toFixed(1)}h</span>
+                        <strong class="mono-num" style="color:var(--neon-work)">${formatMoney(valoreOrd + valoreNott)}</strong>
+                        <button class="btn-delete" onmouseenter="playHover()" onclick="eliminaTurno(${t.id})">✖</button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            document.getElementById('lista-turni').innerHTML = html || `<div style='text-align:center; color:var(--text-muted); padding:10px;'>Nessun turno registrato.</div>`;
+
+            const trattenuteMese = lordoMese * (tassePerc / 100);
+            const nettoMese = lordoMese - trattenuteMese + rimborsiFissi;
+
+            document.getElementById('res-ore-ord').innerText = totOreOrd.toFixed(1) + "h";
+            document.getElementById('res-ore-nott').innerText = totOreNott.toFixed(1) + "h";
+            document.getElementById('res-lordo').innerText = formatMoney(lordoMese);
+            document.getElementById('res-tasse').innerText = "- " + formatMoney(trattenuteMese);
+            document.getElementById('res-netto').innerText = formatMoney(nettoMese);
+
+            let lordoStoricoTotale = 0;
+            let mesiRegistratiSet = new Set();
+            db.turni.forEach(t => {
+                let mSpeciale = t.speciale ? 1.30 : 1.0;
+                lordoStoricoTotale += (t.oreOrd * pagaBase * mSpeciale) + ((t.oreNott || 0) * (pagaBase * 1.25) * mSpeciale);
+                mesiRegistratiSet.add(t.data.substring(0,7));
+            });
+            totaleMesiRegistrati = Math.max(1, mesiRegistratiSet.size); 
+            totalBustaPagaNetto = lordoStoricoTotale - (lordoStoricoTotale * (tassePerc / 100)) + (rimborsiFissi * totaleMesiRegistrati); 
+        }
+
+        document.getElementById('bp-paga').addEventListener('input', renderTurni);
+        document.getElementById('bp-tasse').addEventListener('input', renderTurni);
+        document.getElementById('bp-rimborsi').addEventListener('input', renderTurni);
+
+        // ==========================
+        // AGGIORNA ANALISI E PREVISIONI
+        // ==========================
+        function calcolaProiezione() {
+            let versMensile = parseFloat(document.getElementById('sim-versamento').value) || 0;
+            let mesi = parseInt(document.getElementById('sim-mesi').value) || 0;
+            let capitaleAttuale = capitaleIngGlobale;
+            
+            let simCapitale = capitaleAttuale + (versMensile * mesi);
+            
+            // ING 4% lordo (2.96% netto annuo). Rate mensile
+            let rateNettoMensile = (0.04 * 0.74) / 12;
+            let totaleConInteressi = capitaleAttuale;
+            
+            for(let i=0; i<mesi; i++) {
+                totaleConInteressi += versMensile;
+                totaleConInteressi += (totaleConInteressi * rateNettoMensile);
+            }
+            
+            let interessiGuadagnati = totaleConInteressi - simCapitale;
+            
+            document.getElementById('sim-capitale').innerText = formatMoney(simCapitale);
+            document.getElementById('sim-interessi').innerText = "+ " + formatMoney(interessiGuadagnati);
+            document.getElementById('sim-totale').innerText = formatMoney(totaleConInteressi);
+        }
+
+        function aggiornaAnalisi() {
+            const pagaBase = parseFloat(document.getElementById('bp-paga').value) || 0;
+            const tassePerc = parseFloat(document.getElementById('bp-tasse').value) || 0;
+            const rimborsiFissi = parseFloat(document.getElementById('bp-rimborsi').value) || 0;
+            
+            let lordoStorico = 0;
+            db.turni.forEach(t => {
+                let mSpeciale = t.speciale ? 1.30 : 1.0;
+                lordoStorico += (t.oreOrd * pagaBase * mSpeciale) + ((t.oreNott || 0) * (pagaBase * 1.25) * mSpeciale);
+            });
+            
+            let mediaMensileLordo = lordoStorico / totaleMesiRegistrati;
+            let proiezioneAnnualeLordo = mediaMensileLordo * 12;
+            let proiezioneAnnualeTasse = proiezioneAnnualeLordo * (tassePerc / 100);
+            let proiezioneAnnualeRimborsi = rimborsiFissi * 12;
+            let proiezioneAnnualeNetto = proiezioneAnnualeLordo - proiezioneAnnualeTasse + proiezioneAnnualeRimborsi;
+
+            document.getElementById('ana-lordo').innerText = formatMoney(proiezioneAnnualeLordo);
+            document.getElementById('ana-tasse').innerText = "- " + formatMoney(proiezioneAnnualeTasse);
+            document.getElementById('ana-rimborsi').innerText = "+ " + formatMoney(proiezioneAnnualeRimborsi);
+            document.getElementById('ana-netto').innerText = formatMoney(proiezioneAnnualeNetto);
+
+            let debitiTotali = db.mutui.auto.residuo + db.mutui.spensie.residuo;
+            let capitaleLiquido = db.balances.intesa + db.balances.paypal + db.balances.klarna + capitaleIngGlobale;
+            let copertura = (capitaleLiquido / debitiTotali) * 100;
+            if(debitiTotali === 0) copertura = 100;
+
+            document.getElementById('ana-debiti-tot').innerText = formatMoney(debitiTotali);
+            document.getElementById('ana-copertura').innerText = copertura.toFixed(2) + "%";
+
+            const percAutoExt = ((db.mutui.auto.totale - db.mutui.auto.residuo) / db.mutui.auto.totale) * 100;
+            document.getElementById('ana-readiness-perc').innerText = percAutoExt.toFixed(2) + "%";
+            document.getElementById('ana-readiness-fill').style.width = percAutoExt + "%";
+
+            calcolaProiezione();
+        }
+
+
+        function aggiornaUIAtlas() {
+            document.getElementById('at-com').innerText = db.atlas.comuni;
+            document.getElementById('at-rar').innerText = db.atlas.rari;
+            document.getElementById('at-epi').innerText = db.atlas.epici;
+            document.getElementById('at-leg').innerText = db.atlas.leggendari;
+            document.getElementById('at-tot').innerText = db.atlas.comuni + db.atlas.rari + db.atlas.epici + db.atlas.leggendari;
+        }
+
+        function incrementaTerreno(tipo) { 
+            db.atlas.rent_base = totalAtlasRent;
+            db.atlas.last_update = Date.now();
+            if(tipo === 'com') db.atlas.comuni++;
+            if(tipo === 'rar') db.atlas.rari++;
+            if(tipo === 'epi') db.atlas.epici++;
+            if(tipo === 'leg') db.atlas.leggendari++;
+            aggiornaUIAtlas(); 
+            salvaDB(); 
+        }
+
+        function toggleAtlasEdit() {
+            const panel = document.getElementById('atlas-edit-panel');
+            if(panel.style.display === 'none') {
+                panel.style.display = 'block';
+                document.getElementById('edit-at-com').value = db.atlas.comuni;
+                document.getElementById('edit-at-rar').value = db.atlas.rari;
+                document.getElementById('edit-at-epi').value = db.atlas.epici;
+                document.getElementById('edit-at-leg').value = db.atlas.leggendari;
+                document.getElementById('edit-at-rent').value = totalAtlasRent.toFixed(6);
+            } else {
+                panel.style.display = 'none';
+            }
+        }
+
+        function salvaModificheAtlas() {
+            db.atlas.comuni = parseInt(document.getElementById('edit-at-com').value) || 0;
+            db.atlas.rari = parseInt(document.getElementById('edit-at-rar').value) || 0;
+            db.atlas.epici = parseInt(document.getElementById('edit-at-epi').value) || 0;
+            db.atlas.leggendari = parseInt(document.getElementById('edit-at-leg').value) || 0;
+            db.atlas.rent_base = parseFloat(document.getElementById('edit-at-rent').value) || 0;
+            db.atlas.last_update = Date.now();
+            salvaDB();
+            aggiornaUIAtlas();
+            toggleAtlasEdit();
+        }
+
+        function eseguiTrasferimento() {
+            const da = document.getElementById('trasf-da').value;
+            const a = document.getElementById('trasf-a').value;
+            const importo = parseFloat(document.getElementById('trasf-importo').value.replace(',', '.'));
+
+            if(da === a) return alert("Origine e destinazione non possono coincidere.");
+            if(isNaN(importo) || importo <= 0) return alert("Inserisci un importo valido.");
+
+            if (da === "Atlas") {
+                db.atlas.rent_base = totalAtlasRent - importo;
+                if(db.atlas.rent_base < 0) db.atlas.rent_base = 0;
+                db.atlas.last_update = Date.now(); 
+            } else if (da === "ING") {
+                db.ing.push({ id: Date.now(), data: new Date().toISOString().split('T')[0], importo: -importo, note: `Verso ${a}` });
+                renderIngLista();
+            } else if (da === "Intesa") {
+                db.balances.intesa -= importo;
+                document.getElementById('saldo-intesa').value = db.balances.intesa.toFixed(2);
+            } else if (da === "PayPal") {
+                db.balances.paypal -= importo;
+                document.getElementById('saldo-paypal').value = db.balances.paypal.toFixed(2);
+            } else if (da === "Klarna") {
+                db.balances.klarna -= importo;
+                document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
+            }
+
+            let importoDestinazione = (da === 'Atlas' && a === 'ING') ? (importo * db.tassoCambio) : importo;
+            
+            if (a === "ING") {
+                db.ing.push({ id: Date.now() + 1, data: new Date().toISOString().split('T')[0], importo: importoDestinazione, note: `Da ${da}` });
+                renderIngLista();
+            } else if (a === "Intesa") {
+                db.balances.intesa += importoDestinazione;
+                document.getElementById('saldo-intesa').value = db.balances.intesa.toFixed(2);
+            } else if (a === "PayPal") {
+                db.balances.paypal += importoDestinazione;
+                document.getElementById('saldo-paypal').value = db.balances.paypal.toFixed(2);
+            } else if (a === "Klarna") {
+                db.balances.klarna += importoDestinazione;
+                document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
+            }
+
+            db.trasferimenti.push({ id: Date.now() + 2, data: new Date().toISOString(), da, a, importo_orig: importo, importo_dest: importoDestinazione });
+            salvaDB();
+            document.getElementById('trasf-importo').value = '';
+            renderTrasferimenti();
+        }
+
+        function renderTrasferimenti() {
+            const html = db.trasferimenti.slice(-5).reverse().map(t => {
+                const dataF = new Date(t.data).toLocaleDateString('it-IT');
+                const valStr = t.da === 'Atlas' ? `$ ${t.importo_orig.toFixed(2)}` : formatMoney(t.importo_orig);
+                return `
+                <div class="list-item" style="padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.05);">
+                    <div style="font-size:0.8rem; color:var(--text-muted)">${dataF}</div>
+                    <div style="font-size:0.9rem; color:#fff;">
+                        <span class="badge ${t.da.toLowerCase()}">${t.da}</span> ➔ <span class="badge ${t.a.toLowerCase()}">${t.a}</span>
+                    </div>
+                    <strong class="mono-num" style="color:var(--neon-intesa)">${valStr}</strong>
+                </div>`;
+            }).join('');
+            document.getElementById('lista-trasferimenti').innerHTML = html || "<div style='text-align:center; color:#555; font-size:0.8rem;'>Nessun trasferimento recente</div>";
+        }
+
+        // ==========================
+        // GESTIONE SCADENZE POTENZIATA
+        // ==========================
+        document.getElementById('scad-tipo').addEventListener('change', function() {
+            document.getElementById('scad-rate').style.display = this.value === 'rate' ? 'block' : 'none';
+        });
+
+        function cambiaContoScadenza(id, nuovoConto) {
+            let idx = db.scadenze.findIndex(s => s.id === id);
+            if(idx !== -1) {
+                db.scadenze[idx].conto = nuovoConto;
+                salvaDB();
+                renderScadenze();
+            }
+        }
+
+        function aggiungiScadenza() {
+            const nome = document.getElementById('scad-nome').value;
+            const conto = document.getElementById('scad-conto').value;
+            const data = document.getElementById('scad-data').value;
+            const importo = parseFloat(document.getElementById('scad-importo').value.replace(',', '.'));
+            const isUSD = document.getElementById('scad-is-usd').checked;
+            const tipo = document.getElementById('scad-tipo').value;
+            const rate = parseInt(document.getElementById('scad-rate').value) || 0;
+
+            if(!nome || isNaN(importo)) return alert("Dati non validi");
+            
+            let isRecurring = (tipo === 'infinita' || tipo === 'rate');
+            let rateResidue = (tipo === 'rate') ? rate : -1;
+
+            db.scadenze.push({ 
+                id: Date.now(), nome, conto, data, importo, isUSD, isRecurring, rateResidue
+            });
+            
+            salvaDB(); 
+            document.getElementById('scad-nome').value = ''; 
+            document.getElementById('scad-importo').value = ''; 
+            renderScadenze();
+        }
+
+        function pagaScadenza(id) {
+            let idx = db.scadenze.findIndex(s => s.id === id);
+            if(idx === -1) return;
+            let s = db.scadenze[idx];
+            
+            playSuccess();
+
+            let impReale = s.isUSD ? (s.importo * db.tassoCambio) : s.importo;
+            let cashbackEarned = 0;
+            
+            if (s.conto === 'Intesa') db.balances.intesa -= impReale;
+            else if (s.conto === 'PayPal') db.balances.paypal -= impReale;
+            else if (s.conto === 'Klarna') {
+                db.balances.klarna -= impReale;
+                cashbackEarned = impReale * 0.005;
+                db.klarna_cashback += cashbackEarned;
+            }
+            else if (s.conto === 'Carta') db.balances.intesa -= impReale; 
+            else if (s.conto === 'ING') {
+                db.ing.push({ id: Date.now(), data: new Date().toISOString().split('T')[0], importo: -impReale, note: `Pagamento: ${s.nome}` });
+                renderIngLista();
+            }
+
+            document.getElementById('saldo-intesa').value = db.balances.intesa.toFixed(2);
+            document.getElementById('saldo-paypal').value = db.balances.paypal.toFixed(2);
+            document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
+            document.getElementById('klarna-cashback-totale').innerText = formatMoney(db.klarna_cashback);
+
+            let msgCashback = cashbackEarned > 0 ? ` (+ € ${cashbackEarned.toFixed(2)} di Cashback aggiunto)` : "";
+
+            if(s.isRecurring && (s.rateResidue > 1 || s.rateResidue === -1)) {
+                let nextDate = new Date(s.data);
+                nextDate.setMonth(nextDate.getMonth() + 1);
+                
+                s.data = nextDate.toISOString().split('T')[0]; 
+                if(s.rateResidue > 0) s.rateResidue--;
+                
+                addNotifica(`✅ Pagata e addebitata: ${s.nome}.${msgCashback} Prossimo rinnovo: ${nextDate.toLocaleDateString('it-IT')}.`);
+            } else {
+                db.scadenze.splice(idx, 1);
+                addNotifica(`✅ Saldato e addebitato definitivamente: ${s.nome}.${msgCashback}`);
+            }
+            salvaDB();
+            renderScadenze();
+        }
+
+        function eliminaScadenza(id) {
+            if(confirm("Vuoi eliminare questa voce dal registro senza addebitarla?")) {
+                db.scadenze = db.scadenze.filter(s => s.id !== id); 
+                salvaDB(); 
+                renderScadenze();
+            }
+        }
+
+        function renderScadenze() {
+            db.scadenze.sort((a, b) => new Date(a.data) - new Date(b.data));
+            
+            let totaleCarta = 0;
+            
+            const html = db.scadenze.map(s => {
+                const dataF = new Date(s.data).toLocaleDateString('it-IT');
+                
+                let importoStr = formatMoney(s.importo);
+                let importoReale = s.importo;
+                
+                if (s.isUSD) {
+                    importoReale = s.importo * db.tassoCambio;
+                    importoStr = `$ ${s.importo.toFixed(2)} <span style="font-size:0.7rem; color:#aaa; margin-left:5px;">(≈ ${formatMoney(importoReale)})</span>`;
+                }
+
+                let badgeColor = (s.conto === 'Carta') ? 'carta' : s.conto.toLowerCase();
+                
+                if (s.conto === 'Carta') totaleCarta += importoReale;
+                
+                let repBadge = '';
+                if(s.isRecurring) {
+                    if(s.rateResidue === -1) repBadge = `<span style="font-size:0.7rem; color:var(--neon-work); margin-left:10px;">(🔄)</span>`;
+                    else repBadge = `<span style="font-size:0.7rem; color:var(--neon-work); margin-left:10px;">(🔄 ${s.rateResidue} R. Rimanenti)</span>`;
+                }
+
+                return `
+                <div class="panel ${badgeColor}" style="padding:15px; margin-bottom:10px;">
+                    <div class="list-item" style="border:none; padding:0;">
+                        <div style="flex-grow:1;">
+                            <div style="font-weight:bold; color:#fff;">${s.nome} ${repBadge}</div>
+                            <div style="font-size:0.8rem; margin-top:8px; display:flex; align-items:center; gap:10px;">
+                                <select class="inline-select" onchange="cambiaContoScadenza(${s.id}, this.value)" style="border-color:var(--neon-${badgeColor});">
+                                    <option value="Intesa" ${s.conto === 'Intesa' ? 'selected' : ''}>Intesa</option>
+                                    <option value="Carta" ${s.conto === 'Carta' ? 'selected' : ''}>Carta (15 del mese)</option>
+                                    <option value="PayPal" ${s.conto === 'PayPal' ? 'selected' : ''}>PayPal</option>
+                                    <option value="Klarna" ${s.conto === 'Klarna' ? 'selected' : ''}>Klarna</option>
+                                    <option value="ING" ${s.conto === 'ING' ? 'selected' : ''}>ING</option>
+                                </select>
+                                <span style="color:var(--text-muted);">📅 ${dataF}</span>
+                            </div>
+                        </div>
+                        <div style="text-align:right; display:flex; align-items:center;">
+                            <strong class="mono-num" style="font-size:1.1rem; color:#ff003c; text-shadow:0 0 10px #ff003c; margin-right:10px;">-${importoStr}</strong>
+                            <div style="display:flex; flex-direction:column;">
+                                <button class="btn-pay" onclick="pagaScadenza(${s.id})" title="Segna Pagata e Addebita">✔</button>
+                                <button class="btn-delete" onclick="eliminaScadenza(${s.id})" title="Elimina del tutto">✖</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+            
+            document.getElementById('lista-scadenze-full').innerHTML = html;
+            document.getElementById('totale-carta').innerText = formatMoney(totaleCarta);
+            
+            // Dashboard widget
+            let limitDate = new Date();
+            limitDate.setDate(limitDate.getDate() + 30);
+            
+            const scadenzeImminenti = db.scadenze.filter(s => new Date(s.data) <= limitDate);
+            
+            const htmlDash = scadenzeImminenti.slice(0, 3).map(s => {
+                 let imp = s.isUSD ? (s.importo * db.tassoCambio) : s.importo;
+                 let bC = (s.conto === 'Carta') ? 'carta' : s.conto.toLowerCase();
+                 return `<div class="list-item">
+                     <div><span class="badge ${bC}">${s.conto}</span> <span style="margin-left:8px; color:#fff;">${s.nome}</span></div>
+                     <strong class="mono-num" style="color:#ff003c; text-shadow:0 0 5px #ff003c;">-${formatMoney(imp)}</strong>
+                 </div>`;
+            }).join('');
+            document.getElementById('listaScadenzeDash').innerHTML = htmlDash || "<div style='text-align:center; color:var(--text-muted)'>Nessuna scadenza nei prossimi 30gg.</div>";
+        }
+
+        // ==========================
+        // GESTIONE SEGRETA: ING
+        // ==========================
+        let ing_forzato = false; let click_count = 0; let click_timer;
+        document.getElementById('secret-ing').addEventListener('click', () => {
+            click_count++;
+            if(click_count === 3) { ing_forzato = !ing_forzato; click_count = 0; gestisciLucchettoING(); playSwitch(); }
+            clearTimeout(click_timer); click_timer = setTimeout(() => click_count = 0, 1000);
+        });
+
+        function gestisciLucchettoING() {
+            const m = oggi.getMonth() + 1; const g = oggi.getDate();
+            let sbloccato = (m === 8 && g >= 10 && g <= 22) || (m !== 8 && g >= 14 && g <= 22) || ing_forzato;
+            document.getElementById('ing-form').style.display = sbloccato ? 'block' : 'none';
+            document.getElementById('ing-lock').style.display = sbloccato ? 'none' : 'block';
+        }
+        
+        function aggiungiIng() {
+            const data = document.getElementById('ing-data').value;
+            const importo = parseFloat(document.getElementById('ing-importo').value.replace(',', '.'));
+            if(!data || isNaN(importo)) return;
+            db.ing.push({ id: Date.now(), data, importo }); 
+            salvaDB(); 
+            document.getElementById('ing-importo').value = '';
+            renderIngLista();
+        }
+
+        function eliminaIng(id) { 
+            db.ing = db.ing.filter(i => i.id !== id); 
+            salvaDB(); 
+            renderIngLista();
+        }
+
+        function renderIngLista() {
+            const html = [...db.ing].sort((a,b) => new Date(b.data) - new Date(a.data)).map(mov => {
+                let notaStr = mov.note ? `<span style="font-size:0.7rem; color:var(--text-muted); margin-left:10px;">[${mov.note}]</span>` : '';
+                return `<div class="list-item">
+                    <div>
+                        <span class="mono-num">${new Date(mov.data).toLocaleDateString('it-IT')}</span>
+                        ${notaStr}
+                    </div>
+                    <div style="display:flex; align-items:center;">
+                        <strong class="mono-num" style="color:${mov.importo >= 0 ? '#fff' : '#ff003c'};">${formatMoney(mov.importo)}</strong>
+                        <button class="btn-delete" onmouseenter="playHover()" onclick="eliminaIng(${mov.id})">✖</button>
+                    </div>
+                </div>`;
+            }).join('');
+            document.getElementById('ing-lista').innerHTML = html;
+        }
+        
+        // ==========================
+        // GESTIONE SEGRETA E CASHBACK: KLARNA
+        // ==========================
+        let klarna_click = 0; let klarna_timer;
+        document.getElementById('secret-klarna').addEventListener('click', () => {
+            klarna_click++;
+            if(klarna_click === 3) { 
+                const p = document.getElementById('klarna-edit-panel');
+                p.style.display = p.style.display === 'none' ? 'block' : 'none';
+                document.getElementById('edit-klarna-rate').value = db.klarna_rate !== undefined ? db.klarna_rate : 0.0205;
+                document.getElementById('edit-klarna-offset').value = db.klarna_offset !== undefined ? db.klarna_offset : 0;
+                document.getElementById('edit-klarna-force').value = '';
+                klarna_click = 0; 
+                playSwitch(); 
+            }
+            clearTimeout(klarna_timer); klarna_timer = setTimeout(() => klarna_click = 0, 1000);
+        });
+
+        function salvaModificheKlarna() {
+            db.klarna_rate = parseFloat(document.getElementById('edit-klarna-rate').value) || 0.0205;
+            
+            let forcedValue = parseFloat(document.getElementById('edit-klarna-force').value);
+            if (!isNaN(forcedValue)) {
+                let ora = new Date();
+                let currentYear = ora.getFullYear();
+                let inizioKlarna;
+                if (currentYear === 2026 && ora.getMonth() === 6) {
+                    inizioKlarna = new Date(2026, 6, 20, 22, 35).getTime();
+                } else {
+                    inizioKlarna = new Date(currentYear, ora.getMonth(), 1).getTime();
+                }
+                let msKlarna = Math.max(0, Date.now() - inizioKlarna);
+                let baseLordoCalcolato = db.balances.klarna * db.klarna_rate * (msKlarna / (365 * 24 * 60 * 60 * 1000));
+                
+                db.klarna_offset = forcedValue - baseLordoCalcolato;
+                document.getElementById('edit-klarna-offset').value = db.klarna_offset.toFixed(4);
+                document.getElementById('edit-klarna-force').value = '';
+            } else {
+                db.klarna_offset = parseFloat(document.getElementById('edit-klarna-offset').value) || 0;
+            }
+            
+            salvaDB();
+            document.getElementById('klarna-edit-panel').style.display = 'none';
+        }
+
+        function aggiungiCashbackKlarna() {
+            let val = parseFloat(document.getElementById('klarna-cashback-input').value.replace(',', '.'));
+            if(isNaN(val) || val <= 0) return;
+            db.klarna_cashback += val;
+            salvaDB();
+            document.getElementById('klarna-cashback-input').value = '';
+        }
+
+        function prelevaCashbackKlarna() {
+            let max = db.klarna_cashback;
+            if(max <= 0) return alert("Nessun cashback accumulato da versare.");
+            
+            let input = prompt(`Gestione Cashback\nQuanto vuoi versare nel capitale base?\n(Importo massimo: € ${max.toFixed(2)})`, max.toFixed(2));
+            if(input === null) return; 
+            
+            let val = parseFloat(input.replace(',', '.'));
+            
+            if(isNaN(val) || val <= 0) return alert("Importo non valido.");
+            if(val > max) return alert("Non puoi prelevare più del cashback disponibile.");
+            
+            db.klarna_cashback -= val;
+            db.balances.klarna += val;
+            
+            document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
+            document.getElementById('klarna-cashback-totale').innerText = formatMoney(db.klarna_cashback);
+            
+            addNotifica(`<strong style="color:var(--neon-klarna)">Prelievo Cashback Effettuato</strong><br>
+            Hai trasferito <b>€ ${val.toFixed(2)}</b> dal fondo Cashback al saldo base di Klarna.`);
+            
+            salvaDB();
+        }
+
+        // ==========================
+        // GESTIONE STORICO CON CHART.JS E FILTRI
+        // ==========================
+        function aggiornaEStampaStorico() {
+            let todayStr = new Date().toISOString().split('T')[0];
+            
+            let todayEntry = db.storico.find(x => x.date === todayStr);
+            if (!todayEntry) {
+                db.storico.push({ date: todayStr, intesa: 0, paypal: 0, klarna: 0, ing: 0, atlas: 0, totale: 0 });
+                if (db.storico.length > 90) db.storico.shift();
+                todayEntry = db.storico[db.storico.length - 1];
+            }
+            
+            todayEntry.intesa = db.balances.intesa;
+            todayEntry.paypal = db.balances.paypal;
+            todayEntry.klarna = db.balances.klarna;
+            todayEntry.ing = capitaleIngGlobale;
+            todayEntry.atlas = totalAtlasRent * db.tassoCambio; 
+            todayEntry.totale = totaleComplessivoMemoria; 
+            
+            salvaDB();
+        }
+
+        function filtraGrafico(conto) {
+            if (!storicoChartInstance) return;
+            storicoChartInstance.data.datasets.forEach(ds => {
+                if (conto === 'Tutti') {
+                    ds.hidden = false;
+                } else {
+                    ds.hidden = (ds.label !== conto);
+                }
+            });
+            storicoChartInstance.update();
+        }
+
+        function renderStorico() {
+            // Rendering Lista Testuale
+            let html = [...db.storico].reverse().map(st => {
+                const dataF = new Date(st.date).toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'});
+                return `
+                <div class="list-item" style="flex-direction:column; align-items:flex-start; padding: 15px 0;">
+                    <div style="width:100%; display:flex; justify-content:space-between; margin-bottom:10px;">
+                        <span style="font-weight:bold; color:var(--text-muted);">📅 ${dataF}</span>
+                        <strong class="mono-num" style="color:#fff;">Netto: ${formatMoney(st.totale)}</strong>
+                    </div>
+                    <div class="grid-4" style="width:100%; font-size:0.75rem; color:var(--text-muted); text-align:center;">
+                        <div style="border-right:1px solid rgba(255,255,255,0.1);">Intesa<br><span style="color:var(--neon-intesa)">${formatMoney(st.intesa)}</span></div>
+                        <div style="border-right:1px solid rgba(255,255,255,0.1);">Klarna<br><span style="color:var(--neon-klarna)">${formatMoney(st.klarna)}</span></div>
+                        <div style="border-right:1px solid rgba(255,255,255,0.1);">ING<br><span style="color:var(--neon-ing)">${formatMoney(st.ing)}</span></div>
+                        <div>Atlas<br><span style="color:var(--neon-atlas)">${formatMoney(st.atlas)}</span></div>
+                    </div>
+                </div>`;
+            }).join('');
+            
+            document.getElementById('storico-lista').innerHTML = html || "<div style='text-align:center; color:#555;'>Nessun dato storico registrato.</div>";
+
+            // Rendering Chart.js
+            const ctx = document.getElementById('storicoChart');
+            if(!ctx) return;
+
+            const labels = db.storico.map(st => new Date(st.date).toLocaleDateString('it-IT', {day: '2-digit', month: '2-digit'}));
+            const dataIntesa = db.storico.map(st => st.intesa);
+            const dataKlarna = db.storico.map(st => st.klarna);
+            const dataIng = db.storico.map(st => st.ing);
+            const dataAtlas = db.storico.map(st => st.atlas);
+
+            if (storicoChartInstance) {
+                storicoChartInstance.destroy();
+            }
+
+            storicoChartInstance = new Chart(ctx.getContext('2d'), {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [
+                        { label: 'Intesa', data: dataIntesa, borderColor: '#00f3ff', backgroundColor: 'rgba(0,243,255,0.1)', tension: 0.3, fill: false },
+                        { label: 'Klarna', data: dataKlarna, borderColor: '#ffb3c6', backgroundColor: 'rgba(255,179,198,0.1)', tension: 0.3, fill: false },
+                        { label: 'ING', data: dataIng, borderColor: '#FF6200', backgroundColor: 'rgba(255,98,0,0.1)', tension: 0.3, fill: false },
+                        { label: 'Atlas', data: dataAtlas, borderColor: '#39ff14', backgroundColor: 'rgba(57,255,20,0.1)', tension: 0.3, fill: false }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { ticks: { color: '#6a6a8a', font: { family: 'Share Tech Mono' } }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                        y: { ticks: { color: '#6a6a8a', font: { family: 'Share Tech Mono' } }, grid: { color: 'rgba(255,255,255,0.05)' } }
+                    },
+                    plugins: {
+                        legend: { labels: { color: '#fff', font: { family: 'Orbitron', size: 10 } } },
+                        tooltip: { titleFont: {family: 'Orbitron'}, bodyFont: {family: 'Share Tech Mono'} }
+                    }
+                }
+            });
+        }
+
+
+        function aggiornaDashboard() {
+            const percAuto = ((db.mutui.auto.totale - db.mutui.auto.residuo) / db.mutui.auto.totale) * 100;
+            document.getElementById('prog-auto-perc').innerText = percAuto.toFixed(2) + "%";
+            document.getElementById('prog-auto-fill').style.width = percAuto + "%";
+
+            const percSpensie = ((db.mutui.spensie.totale - db.mutui.spensie.residuo) / db.mutui.spensie.totale) * 100;
+            document.getElementById('prog-spensy-perc').innerText = percSpensie.toFixed(2) + "%";
+            document.getElementById('prog-spensy-fill').style.width = percSpensie + "%";
+        }
+
+        // ==========================================
+        // MOTORE UNIVERSALE 10Hz 
+        // ==========================================
+        function startEngine() {
+            setInterval(() => {
+                const now = Date.now();
+                const ora = new Date();
+                const currentYear = ora.getFullYear();
+                const currentMonthStr = currentYear + '-' + String(ora.getMonth() + 1).padStart(2, '0');
+
+                // --- PAYOUT KLARNA ---
+                if (currentMonthStr !== db.klarna_last_payout) {
+                    let primoDelMeseAttuale = new Date(currentYear, ora.getMonth(), 1).getTime();
+                    let [prevYear, prevMonth] = db.klarna_last_payout.split('-').map(Number);
+                    let inizioPeriodoPrecedente = (prevYear === 2026 && prevMonth === 7) ? new Date(2026, 6, 20, 22, 35).getTime() : new Date(prevYear, prevMonth - 1, 1).getTime();
+                    let msMaturati = Math.max(0, primoDelMeseAttuale - inizioPeriodoPrecedente);
+                    let k_rate = db.klarna_rate !== undefined ? db.klarna_rate : 0.0205;
+                    let k_offset = db.klarna_offset !== undefined ? db.klarna_offset : 0;
+                    
+                    let klarnaLordoPasto = db.balances.klarna * k_rate * (msMaturati / (365 * 24 * 60 * 60 * 1000));
+                    let klarnaNettoPasto = (klarnaLordoPasto * 0.74) + k_offset;
+                    
+                    if (klarnaNettoPasto > 0) {
+                        db.balances.klarna += klarnaNettoPasto;
+                        document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
+                        addNotifica(`<strong style="color:var(--neon-klarna)">Klarna Auto-Payout Completato!</strong><br>
+                        Versati <b>€ ${klarnaNettoPasto.toFixed(2)}</b> netti sul tuo saldo (Calcolati da € ${klarnaLordoPasto.toFixed(2)} lordi).`);
+                        db.klarna_offset = 0; 
+                    }
+                    db.klarna_last_payout = currentMonthStr;
+                    salvaDB();
+                }
+
+                // --- PAYOUT ING ---
+                if (currentYear > db.ing_last_payout) {
+                    let inizioAnnoAttuale = new Date(currentYear, 0, 1).getTime();
+                    let lordoIngPassato = 0;
+                    db.ing.forEach(mov => {
+                        let dataMov = new Date(mov.data).getTime();
+                        if (dataMov < inizioAnnoAttuale) {
+                            let inizioCalcolo = Math.max(dataMov, new Date(currentYear - 1, 0, 1).getTime());
+                            let msMaturati = Math.max(0, inizioAnnoAttuale - inizioCalcolo);
+                            lordoIngPassato += mov.importo * 0.04 * (msMaturati / (365 * 24 * 60 * 60 * 1000));
+                        }
+                    });
+                    let nettoIngPassato = lordoIngPassato * 0.74;
+                    if (nettoIngPassato > 0) {
+                        db.ing.push({ id: Date.now(), data: new Date(currentYear, 0, 1).toISOString().split('T')[0], importo: parseFloat(nettoIngPassato.toFixed(2)), note: `Interessi ${currentYear - 1} (Auto)` });
+                        addNotifica(`<strong style="color:var(--neon-ing)">ING Payout di Fine Anno!</strong><br>
+                        Versati <b>€ ${nettoIngPassato.toFixed(2)}</b> netti sul registro Caveau.`);
+                        renderIngLista();
+                    }
+                    db.ing_last_payout = currentYear;
+                    salvaDB();
+                }
+
+                // 1. MOTORE ATLAS
+                const base_rate = (db.atlas.comuni * 0.0000000011) + (db.atlas.rari * 0.0000000016) + (db.atlas.epici * 0.0000000022) + (db.atlas.leggendari * 0.0000000044);
+                const baseRatePerSec = base_rate * 1.10;
+                const srbAnchor = new Date(2026, 6, 30, 16, 0, 0).getTime();
+                const srbCycleMs = 14 * 24 * 60 * 60 * 1000;
+                const srbDurationMs = 32 * 60 * 60 * 1000;
+                const elapsedAtlas = now - db.atlas.last_update;
+                let earned_rent = 0;
+                
+                if (now < srbAnchor || db.atlas.last_update >= now) {
+                    earned_rent = (Math.max(0, elapsedAtlas) / 1000) * (baseRatePerSec * 2);
+                } else {
+                    let totalSRBMs = 0;
+                    let currentSrbStart = srbAnchor;
+                    if (db.atlas.last_update > srbAnchor) {
+                        const cyclesPassed = Math.floor((db.atlas.last_update - srbAnchor) / srbCycleMs);
+                        currentSrbStart = srbAnchor + (cyclesPassed * srbCycleMs);
+                    }
+                    while (currentSrbStart < now) {
+                        let currentSrbEnd = currentSrbStart + srbDurationMs;
+                        let overlapStart = Math.max(currentSrbStart, db.atlas.last_update);
+                        let overlapEnd = Math.min(currentSrbEnd, now);
+                        if (overlapStart < overlapEnd) totalSRBMs += (overlapEnd - overlapStart);
+                        currentSrbStart += srbCycleMs;
+                    }
+                    let totalNormalMs = elapsedAtlas - totalSRBMs;
+                    earned_rent = ((totalNormalMs / 1000) * (baseRatePerSec * 2)) + ((totalSRBMs / 1000) * (baseRatePerSec * 50));
+                }
+                
+                totalAtlasRent = db.atlas.rent_base + earned_rent;
+                let totaleAtlasEur = totalAtlasRent * db.tassoCambio;
+                document.getElementById('atlas-ticker').innerText = "$ " + totalAtlasRent.toFixed(6);
+                document.getElementById('atlas-ticker-eur').innerText = "€ " + totaleAtlasEur.toFixed(6);
+
+                const banner = document.getElementById('srb-banner');
+                const indicator = document.getElementById('srb-indicator-text');
+                if(banner && indicator) {
+                    if (now < srbAnchor) {
+                        banner.classList.remove('active');
+                        const nextDate = new Date(srbAnchor);
+                        indicator.innerText = "🚀 Prossimo x50: " + nextDate.toLocaleDateString('it-IT') + " - " + nextDate.toLocaleTimeString('it-IT', {hour: '2-digit', minute:'2-digit'});
+                    } else {
+                        const elapsedSRB = now - srbAnchor;
+                        const isSrbNow = (elapsedSRB % srbCycleMs) < srbDurationMs;
+                        if (isSrbNow) {
+                            banner.classList.add('active');
+                            indicator.innerText = "🔥 BOOST x50 AUTOMATICO ATTIVO 🔥";
+                        } else {
+                            banner.classList.remove('active');
+                            const nextTime = srbAnchor + ((Math.floor(elapsedSRB / srbCycleMs) + 1) * srbCycleMs);
+                            const nextDate = new Date(nextTime);
+                            indicator.innerText = "🚀 Prossimo x50: " + nextDate.toLocaleDateString('it-IT') + " - " + nextDate.toLocaleTimeString('it-IT', {hour: '2-digit', minute:'2-digit'});
+                        }
+                    }
+                }
+
+
+                // 2. MOTORE ING
+                const inizioAnno = new Date(currentYear, 0, 1).getTime();
+                let capitaleIng = 0;
+                let lordoIng = 0;
+                
+                db.ing.forEach(mov => {
+                    capitaleIng += mov.importo;
+                    const dataMov = new Date(mov.data).getTime();
+                    const startCalc = Math.max(dataMov, inizioAnno); 
+                    const msPassatiING = Math.max(0, now - startCalc);
+                    lordoIng += mov.importo * 0.04 * (msPassatiING / (365 * 24 * 60 * 60 * 1000));
+                });
+                
+                capitaleIngGlobale = capitaleIng;
+                let nettoIng = lordoIng * 0.74; 
+                
+                document.getElementById('ing-capitale').innerText = formatMoney(capitaleIngGlobale);
+                document.getElementById('saldo-ing-display').value = formatMoney(capitaleIngGlobale);
+                document.getElementById('ing-ticker').innerText = "+ € " + nettoIng.toFixed(6);
+
+
+                // 3. MOTORE KLARNA
+                let inizioKlarna;
+                if (currentYear === 2026 && ora.getMonth() === 6) {
+                    inizioKlarna = new Date(2026, 6, 20, 22, 35).getTime();
+                } else {
+                    inizioKlarna = new Date(currentYear, ora.getMonth(), 1).getTime();
+                }
+                
+                const msKlarna = Math.max(0, now - inizioKlarna);
+                let k_rate = db.klarna_rate !== undefined ? db.klarna_rate : 0.0205;
+                let k_offset = db.klarna_offset !== undefined ? db.klarna_offset : 0;
+                let k_cashback = db.klarna_cashback !== undefined ? db.klarna_cashback : 0;
+                
+                document.getElementById('klarna-cashback-totale').innerText = formatMoney(k_cashback);
+                
+                let klarnaBase = db.balances.klarna; 
+                let klarnaLordo = klarnaBase * k_rate * (msKlarna / (365 * 24 * 60 * 60 * 1000));
+                let klarnaDisplay = klarnaLordo + k_offset; 
+                let klarnaNettoPerNotifiche = (klarnaLordo * 0.74) + k_offset;
+                
+                document.getElementById('klarna-ticker').innerText = "+ € " + klarnaDisplay.toFixed(6);
+
+
+                // --- SISTEMA NOTIFICHE TRAGUARDI PASSIVI --- //
+                let totalePassivo = klarnaNettoPerNotifiche + nettoIng + totaleAtlasEur;
+                if (db.last_notified_milestone === 0) {
+                    db.last_notified_milestone = Math.floor(totalePassivo / db.notif_threshold);
+                    salvaDB();
+                } else {
+                    let currentMilestone = Math.floor(totalePassivo / db.notif_threshold);
+                    if (currentMilestone > db.last_notified_milestone) {
+                        addNotifica(`🎉 <b>Traguardo Raggiunto!</b> Hai generato un altro blocco da € ${db.notif_threshold.toFixed(2)} in modo del tutto passivo.<br><span style="font-size:0.75rem;">Il tuo futuro in maturazione totale è ora di € ${totalePassivo.toFixed(2)}.</span>`);
+                        db.last_notified_milestone = currentMilestone;
+                        salvaDB();
+                    }
+                }
+
+
+                // 4. NIGHTSHIFT REPORT
+                if (ora.getHours() >= 5 && ora.getHours() <= 12) {
+                    document.getElementById('morning-report').style.display = 'block';
+                    
+                    let ms8h = 8 * 60 * 60 * 1000;
+                    let msAnno = 365 * 24 * 60 * 60 * 1000;
+                    
+                    let atlas8h_usd = (baseRatePerSec * 2) * (ms8h / 1000);
+                    let atlas8h_eur = atlas8h_usd * db.tassoCambio;
+                    let ing8h_lordo = capitaleIngGlobale * 0.04 * (ms8h / msAnno);
+                    let ing8h_netto = ing8h_lordo * 0.74;
+                    let klarna8h_lordo = klarnaBase * k_rate * (ms8h / msAnno);
+                    
+                    let totaleNotte = atlas8h_eur + ing8h_netto + klarna8h_lordo;
+                    
+                    document.getElementById('night-total').innerText = "+ " + formatMoneyMillesimi(totaleNotte);
+                    document.getElementById('night-atlas').innerText = "+ " + atlas8h_eur.toFixed(4);
+                    document.getElementById('night-ing').innerText = "+ " + ing8h_netto.toFixed(4);
+                    document.getElementById('night-klarna').innerText = "+ " + klarna8h_lordo.toFixed(4);
+                } else {
+                    document.getElementById('morning-report').style.display = 'none';
+                }
+
+                // 5. AGGIORNAMENTO DASHBOARD GENERALE
+                let limitDate30 = new Date();
+                limitDate30.setDate(limitDate30.getDate() + 30);
+                
+                let totaleScadenze30gg = 0;
+                db.scadenze.forEach(s => {
+                    let sDate = new Date(s.data);
+                    if (sDate <= limitDate30) {
+                        let impReale = s.isUSD ? (s.importo * db.tassoCambio) : s.importo;
+                        totaleScadenze30gg += impReale;
+                    }
+                });
+                
+                document.getElementById('dash-intesa').innerText = formatMoneyMillesimi(db.balances.intesa);
+                document.getElementById('dash-paypal').innerText = formatMoneyMillesimi(db.balances.paypal);
+                
+                document.getElementById('dash-klarna-cap').innerText = formatMoneyMillesimi(klarnaBase);
+                document.getElementById('dash-klarna-cashback').innerText = "+ " + formatMoneyMillesimi(k_cashback);
+                document.getElementById('dash-klarna-int').innerText = "+ " + formatMoneyMillesimi(klarnaDisplay);
+                
+                document.getElementById('dash-ing-cap').innerText = formatMoneyMillesimi(capitaleIngGlobale);
+                document.getElementById('dash-ing-int').innerText = "+ " + formatMoneyMillesimi(nettoIng);
+                
+                document.getElementById('dash-atlas').innerText = formatMoneyMillesimi(totaleAtlasEur);
+                
+                let capitaleLiquido = db.balances.intesa + db.balances.paypal + klarnaBase + capitaleIngGlobale;
+                
+                let capitaleInMaturazioneNetto = klarnaNettoPerNotifiche + nettoIng + k_cashback; 
+                let capitaleInMaturazioneLordo = klarnaDisplay + lordoIng + k_cashback; 
+                
+                document.getElementById('dash-liquido').innerText = formatMoneyMillesimi(capitaleLiquido);
+                document.getElementById('dash-maturazione').innerText = "+ " + formatMoneyMillesimi(capitaleInMaturazioneNetto);
+                document.getElementById('dash-maturazione-lordo').innerText = "+ " + formatMoneyMillesimi(capitaleInMaturazioneLordo);
+
+                let totaleComplessivo = capitaleLiquido + capitaleInMaturazioneNetto + totaleAtlasEur - totaleScadenze30gg;
+                totaleComplessivoMemoria = totaleComplessivo; 
+                
+                document.getElementById('dashTotaleComplessivo').innerText = formatMoneyMillesimi(totaleComplessivo);
+                document.getElementById('dash-scadenze').innerText = "- " + formatMoneyMillesimi(totaleScadenze30gg);
+                
+            }, 100);
+        }
+
+        // FAI PARTIRE TUTTO
+        initNexusCloud();
+
+    </script>
+</body>
+</html>
