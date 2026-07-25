@@ -1,7 +1,7 @@
 {
   "name": "Nexus Finanziario",
   "short_name": "Nexus",
-  "start_url": "ing interessi5.html",
+  "start_url": "index.html",
   "display": "standalone",
   "background_color": "#020204",
   "theme_color": "#020204",
