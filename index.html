@@ -5,40 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#020204">
     <title>Nexus Finanziario</title>
-
-    <!-- Link al Manifest per l'installazione -->
-    <link rel="manifest" href="manifest.json">
-    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/2103/2103468.png">
-
-    <!-- Registrazione Service Worker (Il Fantasma) -->
-    <script>
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('sw.js')
-                    .then(registration => {
-                        console.log('ServiceWorker registrato con successo!');
-                    }, err => {
-                        console.log('Registrazione ServiceWorker fallita: ', err);
-                    });
-            });
-        }
-    </script>
-
-    <!-- FIREBASE CLOUD SDK -->
-    <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.0.0/firebase-firestore-compat.js"></script>
-    <script>
-        const firebaseConfig = {
-            apiKey: "AIzaSyBgHievMssvWxxmgeVwXxmyu9NRU2zXyg",
-            authDomain: "nexus-finanziario.firebaseapp.com",
-            projectId: "nexus-finanziario",
-            storageBucket: "nexus-finanziario.firebasestorage.app",
-            messagingSenderId: "458430216919",
-            appId: "1:458430216919:web:947948a2da5ea00c6f0e92"
-        };
-        firebase.initializeApp(firebaseConfig);
-    </script>
-
     <!-- Libreria per il Grafico Storico -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -660,7 +626,7 @@
         </div>
     </div>
 
-    <!-- VISTA 4: ATLAS -->
+    <!-- VISTA 4: ATLAS EARTH -->
     <div id="view-atlas" class="view container">
         
         <h2 class="cyber-title" style="color:var(--neon-atlas)">Atlas Engine</h2>
@@ -707,7 +673,7 @@
                     <strong class="mono-num" style="font-size: 1.8rem; color:#fff;" id="at-tot">491</strong>
                 </div>
                 <div>
-                    <button style="width: auto; padding: 10px 15px; border-color: var(--neon-atlas); color: var(--neon-atlas); background: rgba(57,255,20,0.1); clip-path:none; border-radius:6px; font-size:0.85rem;" onclick="toggleAtlasEdit()">⚙ Modifica Valori</button>
+                    <button style="width: auto; padding: 10px 15px; border-color: var(--neon-atlas); color: var(--neon-atlas); background: rgba(57,255,20,0.1); clip-path:none; border-radius:6px; font-size:0.85rem;" onclick="toggleAtlasEdit()">⚙ Modifica Valori Base</button>
                 </div>
             </div>
         </div>
@@ -774,28 +740,7 @@
     <!-- VISTA 6: ANALISI E OTTIMIZZAZIONE -->
     <div id="view-analisi" class="view container">
 
-        <h2 class="cyber-title" style="color:var(--neon-ing)">Obiettivo Risparmio (Caveau ING)</h2>
-        <div class="panel ing">
-            <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:15px;">Simula versamenti periodici nel tuo Caveau ING (Interesse 4% Lordo annuo) per stimare il capitale futuro.</p>
-            <div class="grid-2">
-                <div>
-                    <label>Versamento Mensile (€)</label>
-                    <input type="number" id="sim-versamento" value="1100" oninput="calcolaProiezione()">
-                </div>
-                <div>
-                    <label>Mesi di Proiezione</label>
-                    <input type="number" id="sim-mesi" value="12" oninput="calcolaProiezione()">
-                </div>
-            </div>
-            <div class="list-item"><span>Capitale Fisico Accumulato:</span> <strong id="sim-capitale" class="mono-num">€ 0.00</strong></div>
-            <div class="list-item"><span>Interessi Netti Generati:</span> <strong id="sim-interessi" class="mono-num" style="color:var(--neon-ing);">+ € 0.00</strong></div>
-            <div class="list-item" style="border-top:1px dashed rgba(255, 98, 0, 0.3); margin-top:10px; padding-top:15px;">
-                <span style="font-weight:bold;">TOTALE CAVEAU PREVISTO:</span> 
-                <strong id="sim-totale" class="mono-num" style="font-size:1.6rem; color:#fff;">€ 0.00</strong>
-            </div>
-        </div>
-
-        <h2 class="cyber-title" style="margin-top:30px; color:var(--neon-analysis)">Ottimizzazione Fiscale</h2>
+        <h2 class="cyber-title" style="color:var(--neon-analysis)">Ottimizzazione Fiscale</h2>
         <div class="panel analysis">
             <p style="font-size:0.85rem; color:var(--text-muted); margin-bottom:15px;">
                 Proiezione fiscale annualizzata basata sul registro turni e sui parametri orari attuali.
@@ -851,92 +796,6 @@
     </div>
 
     <script>
-        // INIT FIREBASE FIRESTORE
-        const firestoreDB = firebase.firestore();
-        const docRef = firestoreDB.collection('nexus_app').doc('user_data');
-        
-        // Default temporaneo prima del cloud
-        let db = {
-            tassoCambio: 0.92,
-            balances: { intesa: 0.00, paypal: 0.00, klarna: 0.00 },
-            ing: [],
-            trasferimenti: [],
-            notifiche: [],
-            scadenze: [],
-            storico: [],
-            notif_threshold: 1.0,
-            last_notified_milestone: 0,
-            klarna_rate: 0.0205,
-            klarna_offset: 0,
-            klarna_cashback: 0,
-            klarna_last_payout: "2026-07",
-            ing_last_payout: 2025,
-            turni: [
-                { id: 101, data: "2026-07-01", inizio: "08:00", fine: "16:00", oreOrd: 8, oreNott: 0, speciale: false, isQuick: false }
-            ],
-            atlas: { comuni: 235, rari: 149, epici: 80, leggendari: 27, rent_base: 8.14940060, last_update: Date.now() },
-            mutui: {
-                auto: { totale: 20000.00, residuo: 15308.49 },
-                spensie: { totale: 3628.50, residuo: 2644.50 }
-            }
-        };
-
-        // Funzione SalvaDB aggiornata (Salva in Background su Firestore e su LocalStorage come backup)
-        function salvaDB() {
-            localStorage.setItem('nexus_sartoriale_v15', JSON.stringify(db)); 
-            docRef.set(db).catch(err => console.error("Errore salvataggio Cloud:", err));
-        }
-
-        let totalBustaPagaNetto = 0;
-        let totaleMesiRegistrati = 0; 
-        let totalAtlasRent = 0;
-        let capitaleIngGlobale = 0;
-        let totaleComplessivoMemoria = 0;
-        let storicoChartInstance = null; 
-        let engineInterval = null;
-
-        // INIZIALIZZAZIONE CLOUD ASINCRONA
-        async function initNexusCloud() {
-            try {
-                const docSnap = await docRef.get();
-                if (docSnap.exists) {
-                    db = docSnap.data();
-                    console.log("🚀 Dati Nexus caricati dal Cloud!");
-                } else {
-                    console.log("☁️ Nessun dato in Cloud, tentativo di migrazione da Locale...");
-                    let localDb = JSON.parse(localStorage.getItem('nexus_sartoriale_v14')) || JSON.parse(localStorage.getItem('nexus_sartoriale_v13'));
-                    if(localDb) {
-                        db = localDb;
-                    }
-                    await docRef.set(db);
-                }
-                
-                // Mappa i valori a schermo
-                document.getElementById('tasso-cambio').value = db.tassoCambio.toFixed(3);
-                document.getElementById('saldo-intesa').value = db.balances.intesa;
-                document.getElementById('saldo-paypal').value = db.balances.paypal;
-                document.getElementById('saldo-klarna').value = db.balances.klarna;
-                document.getElementById('notif-threshold').value = db.notif_threshold;
-                
-                // Avvia Interfaccia
-                aggiornaUIAtlas(); gestisciLucchettoING(); renderScadenze(); renderTurni(); renderIngLista(); aggiornaDashboard(); renderTrasferimenti();
-                
-                // Avvia il motore dei calcoli
-                startEngine();
-                
-            } catch (error) {
-                console.error("Errore di connessione a Firebase:", error);
-                alert("Errore di connessione al Cloud. Verrà usata la cache locale.");
-                let fallback = JSON.parse(localStorage.getItem('nexus_sartoriale_v15'));
-                if(fallback) db = fallback;
-                startEngine();
-            }
-        }
-
-
-        // ==========================
-        // UI SCRIPT BASE
-        // ==========================
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         function playSynth(freq, type, duration, vol) {
             if (audioCtx.state === 'suspended') return;
@@ -1005,6 +864,77 @@
         const annoMeseAttuale = oggi.getFullYear() + '-' + String(oggi.getMonth() + 1).padStart(2, '0');
         document.getElementById('filter-mese').value = annoMeseAttuale;
 
+        let defaultDB = {
+            tassoCambio: 0.92,
+            balances: { intesa: 0.00, paypal: 0.00, klarna: 0.00 },
+            ing: [],
+            trasferimenti: [],
+            notifiche: [],
+            scadenze: [],
+            storico: [],
+            notif_threshold: 1.0,
+            last_notified_milestone: 0,
+            klarna_rate: 0.0205,
+            klarna_offset: 0,
+            klarna_cashback: 0,
+            klarna_last_payout: "2026-07",
+            ing_last_payout: 2025,
+            turni: [
+                { id: 101, data: "2026-07-01", inizio: "08:00", fine: "16:00", oreOrd: 8, oreNott: 0, speciale: false, isQuick: false }
+            ],
+            atlas: { comuni: 235, rari: 149, epici: 80, leggendari: 27, rent_base: 8.14940060, last_update: Date.now() },
+            mutui: {
+                auto: { totale: 20000.00, residuo: 15308.49 },
+                spensie: { totale: 3628.50, residuo: 2644.50 }
+            }
+        };
+
+        // Migrazione alla V14
+        let db = JSON.parse(localStorage.getItem('nexus_sartoriale_v14'));
+        
+        if (!db) {
+            let oldDb = JSON.parse(localStorage.getItem('nexus_sartoriale_v13')) || 
+                        JSON.parse(localStorage.getItem('nexus_sartoriale_v12')) || 
+                        JSON.parse(localStorage.getItem('nexus_sartoriale_v11')) || 
+                        JSON.parse(localStorage.getItem('nexus_sartoriale_v10')) || defaultDB;
+            
+            db = { ...oldDb };
+            
+            // Aggiungiamo il promemoria di accantonamento mensile da non toccare
+            db.scadenze.push({ id: Date.now()+30, nome: "Accantonamento Risparmio (Non toccare)", conto: "Intesa", data: "2026-08-01", importo: 1100.00, isUSD: false, isRecurring: true, rateResidue: -1 });
+            
+            db.v14_migrated = true;
+        }
+
+        if (!db.trasferimenti) db.trasferimenti = []; 
+        if (!db.tassoCambio) db.tassoCambio = 0.92;
+        if (!db.balances) db.balances = { intesa: 0.00, paypal: 0.00, klarna: 0.00 };
+        if (!db.notifiche) db.notifiche = [];
+        if (!db.storico) db.storico = [];
+        if (db.notif_threshold === undefined) db.notif_threshold = 1.0;
+        if (db.last_notified_milestone === undefined) db.last_notified_milestone = 0;
+        if (db.klarna_rate === undefined) db.klarna_rate = 0.0205;
+        if (db.klarna_offset === undefined) db.klarna_offset = 0;
+        if (db.klarna_cashback === undefined) db.klarna_cashback = 0;
+        if (!db.klarna_last_payout) db.klarna_last_payout = "2026-07";
+        if (!db.ing_last_payout) db.ing_last_payout = 2025;
+
+        document.getElementById('tasso-cambio').value = db.tassoCambio.toFixed(3);
+        document.getElementById('saldo-intesa').value = db.balances.intesa;
+        document.getElementById('saldo-paypal').value = db.balances.paypal;
+        document.getElementById('saldo-klarna').value = db.balances.klarna;
+        document.getElementById('notif-threshold').value = db.notif_threshold;
+        
+        const salvaDB = () => localStorage.setItem('nexus_sartoriale_v14', JSON.stringify(db));
+
+        let totalBustaPagaNetto = 0;
+        let totaleMesiRegistrati = 0; 
+        let totalAtlasRent = 0;
+        let capitaleIngGlobale = 0;
+        let totaleComplessivoMemoria = 0;
+        
+        let storicoChartInstance = null; 
+
         // ==========================
         // GESTIONE NOTIFICHE
         // ==========================
@@ -1067,6 +997,7 @@
             `).join('');
             document.getElementById('notif-list').innerHTML = html || "<div style='text-align:center; color:#555;'>Nessuna notifica</div>";
         }
+        renderNotifiche();
 
         function aggiornaSaldoManuale(conto, valore) {
             db.balances[conto] = parseFloat(valore) || 0;
@@ -1213,31 +1144,8 @@
         document.getElementById('bp-rimborsi').addEventListener('input', renderTurni);
 
         // ==========================
-        // AGGIORNA ANALISI E PREVISIONI
+        // AGGIORNA ANALISI
         // ==========================
-        function calcolaProiezione() {
-            let versMensile = parseFloat(document.getElementById('sim-versamento').value) || 0;
-            let mesi = parseInt(document.getElementById('sim-mesi').value) || 0;
-            let capitaleAttuale = capitaleIngGlobale;
-            
-            let simCapitale = capitaleAttuale + (versMensile * mesi);
-            
-            // ING 4% lordo (2.96% netto annuo). Rate mensile
-            let rateNettoMensile = (0.04 * 0.74) / 12;
-            let totaleConInteressi = capitaleAttuale;
-            
-            for(let i=0; i<mesi; i++) {
-                totaleConInteressi += versMensile;
-                totaleConInteressi += (totaleConInteressi * rateNettoMensile);
-            }
-            
-            let interessiGuadagnati = totaleConInteressi - simCapitale;
-            
-            document.getElementById('sim-capitale').innerText = formatMoney(simCapitale);
-            document.getElementById('sim-interessi').innerText = "+ " + formatMoney(interessiGuadagnati);
-            document.getElementById('sim-totale').innerText = formatMoney(totaleConInteressi);
-        }
-
         function aggiornaAnalisi() {
             const pagaBase = parseFloat(document.getElementById('bp-paga').value) || 0;
             const tassePerc = parseFloat(document.getElementById('bp-tasse').value) || 0;
@@ -1271,8 +1179,6 @@
             const percAutoExt = ((db.mutui.auto.totale - db.mutui.auto.residuo) / db.mutui.auto.totale) * 100;
             document.getElementById('ana-readiness-perc').innerText = percAutoExt.toFixed(2) + "%";
             document.getElementById('ana-readiness-fill').style.width = percAutoExt + "%";
-
-            calcolaProiezione();
         }
 
 
@@ -1786,246 +1692,248 @@
             document.getElementById('prog-spensy-fill').style.width = percSpensie + "%";
         }
 
+        aggiornaUIAtlas(); gestisciLucchettoING(); renderScadenze(); renderTurni(); renderIngLista(); aggiornaDashboard(); renderTrasferimenti(); 
+        
         // ==========================================
         // MOTORE UNIVERSALE 10Hz 
         // ==========================================
-        function startEngine() {
-            setInterval(() => {
-                const now = Date.now();
-                const ora = new Date();
-                const currentYear = ora.getFullYear();
-                const currentMonthStr = currentYear + '-' + String(ora.getMonth() + 1).padStart(2, '0');
+        setInterval(() => {
+            const now = Date.now();
+            const ora = new Date();
+            const currentYear = ora.getFullYear();
+            const currentMonthStr = currentYear + '-' + String(ora.getMonth() + 1).padStart(2, '0');
 
-                // --- PAYOUT KLARNA ---
-                if (currentMonthStr !== db.klarna_last_payout) {
-                    let primoDelMeseAttuale = new Date(currentYear, ora.getMonth(), 1).getTime();
-                    let [prevYear, prevMonth] = db.klarna_last_payout.split('-').map(Number);
-                    let inizioPeriodoPrecedente = (prevYear === 2026 && prevMonth === 7) ? new Date(2026, 6, 20, 22, 35).getTime() : new Date(prevYear, prevMonth - 1, 1).getTime();
-                    let msMaturati = Math.max(0, primoDelMeseAttuale - inizioPeriodoPrecedente);
-                    let k_rate = db.klarna_rate !== undefined ? db.klarna_rate : 0.0205;
-                    let k_offset = db.klarna_offset !== undefined ? db.klarna_offset : 0;
-                    
-                    let klarnaLordoPasto = db.balances.klarna * k_rate * (msMaturati / (365 * 24 * 60 * 60 * 1000));
-                    let klarnaNettoPasto = (klarnaLordoPasto * 0.74) + k_offset;
-                    
-                    if (klarnaNettoPasto > 0) {
-                        db.balances.klarna += klarnaNettoPasto;
-                        document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
-                        addNotifica(`<strong style="color:var(--neon-klarna)">Klarna Auto-Payout Completato!</strong><br>
-                        Versati <b>€ ${klarnaNettoPasto.toFixed(2)}</b> netti sul tuo saldo (Calcolati da € ${klarnaLordoPasto.toFixed(2)} lordi).`);
-                        db.klarna_offset = 0; 
-                    }
-                    db.klarna_last_payout = currentMonthStr;
-                    salvaDB();
-                }
-
-                // --- PAYOUT ING ---
-                if (currentYear > db.ing_last_payout) {
-                    let inizioAnnoAttuale = new Date(currentYear, 0, 1).getTime();
-                    let lordoIngPassato = 0;
-                    db.ing.forEach(mov => {
-                        let dataMov = new Date(mov.data).getTime();
-                        if (dataMov < inizioAnnoAttuale) {
-                            let inizioCalcolo = Math.max(dataMov, new Date(currentYear - 1, 0, 1).getTime());
-                            let msMaturati = Math.max(0, inizioAnnoAttuale - inizioCalcolo);
-                            lordoIngPassato += mov.importo * 0.04 * (msMaturati / (365 * 24 * 60 * 60 * 1000));
-                        }
-                    });
-                    let nettoIngPassato = lordoIngPassato * 0.74;
-                    if (nettoIngPassato > 0) {
-                        db.ing.push({ id: Date.now(), data: new Date(currentYear, 0, 1).toISOString().split('T')[0], importo: parseFloat(nettoIngPassato.toFixed(2)), note: `Interessi ${currentYear - 1} (Auto)` });
-                        addNotifica(`<strong style="color:var(--neon-ing)">ING Payout di Fine Anno!</strong><br>
-                        Versati <b>€ ${nettoIngPassato.toFixed(2)}</b> netti sul registro Caveau.`);
-                        renderIngLista();
-                    }
-                    db.ing_last_payout = currentYear;
-                    salvaDB();
-                }
-
-                // 1. MOTORE ATLAS
-                const base_rate = (db.atlas.comuni * 0.0000000011) + (db.atlas.rari * 0.0000000016) + (db.atlas.epici * 0.0000000022) + (db.atlas.leggendari * 0.0000000044);
-                const baseRatePerSec = base_rate * 1.10;
-                const srbAnchor = new Date(2026, 6, 30, 16, 0, 0).getTime();
-                const srbCycleMs = 14 * 24 * 60 * 60 * 1000;
-                const srbDurationMs = 32 * 60 * 60 * 1000;
-                const elapsedAtlas = now - db.atlas.last_update;
-                let earned_rent = 0;
-                
-                if (now < srbAnchor || db.atlas.last_update >= now) {
-                    earned_rent = (Math.max(0, elapsedAtlas) / 1000) * (baseRatePerSec * 2);
-                } else {
-                    let totalSRBMs = 0;
-                    let currentSrbStart = srbAnchor;
-                    if (db.atlas.last_update > srbAnchor) {
-                        const cyclesPassed = Math.floor((db.atlas.last_update - srbAnchor) / srbCycleMs);
-                        currentSrbStart = srbAnchor + (cyclesPassed * srbCycleMs);
-                    }
-                    while (currentSrbStart < now) {
-                        let currentSrbEnd = currentSrbStart + srbDurationMs;
-                        let overlapStart = Math.max(currentSrbStart, db.atlas.last_update);
-                        let overlapEnd = Math.min(currentSrbEnd, now);
-                        if (overlapStart < overlapEnd) totalSRBMs += (overlapEnd - overlapStart);
-                        currentSrbStart += srbCycleMs;
-                    }
-                    let totalNormalMs = elapsedAtlas - totalSRBMs;
-                    earned_rent = ((totalNormalMs / 1000) * (baseRatePerSec * 2)) + ((totalSRBMs / 1000) * (baseRatePerSec * 50));
-                }
-                
-                totalAtlasRent = db.atlas.rent_base + earned_rent;
-                let totaleAtlasEur = totalAtlasRent * db.tassoCambio;
-                document.getElementById('atlas-ticker').innerText = "$ " + totalAtlasRent.toFixed(6);
-                document.getElementById('atlas-ticker-eur').innerText = "€ " + totaleAtlasEur.toFixed(6);
-
-                const banner = document.getElementById('srb-banner');
-                const indicator = document.getElementById('srb-indicator-text');
-                if(banner && indicator) {
-                    if (now < srbAnchor) {
-                        banner.classList.remove('active');
-                        const nextDate = new Date(srbAnchor);
-                        indicator.innerText = "🚀 Prossimo x50: " + nextDate.toLocaleDateString('it-IT') + " - " + nextDate.toLocaleTimeString('it-IT', {hour: '2-digit', minute:'2-digit'});
-                    } else {
-                        const elapsedSRB = now - srbAnchor;
-                        const isSrbNow = (elapsedSRB % srbCycleMs) < srbDurationMs;
-                        if (isSrbNow) {
-                            banner.classList.add('active');
-                            indicator.innerText = "🔥 BOOST x50 AUTOMATICO ATTIVO 🔥";
-                        } else {
-                            banner.classList.remove('active');
-                            const nextTime = srbAnchor + ((Math.floor(elapsedSRB / srbCycleMs) + 1) * srbCycleMs);
-                            const nextDate = new Date(nextTime);
-                            indicator.innerText = "🚀 Prossimo x50: " + nextDate.toLocaleDateString('it-IT') + " - " + nextDate.toLocaleTimeString('it-IT', {hour: '2-digit', minute:'2-digit'});
-                        }
-                    }
-                }
-
-
-                // 2. MOTORE ING
-                const inizioAnno = new Date(currentYear, 0, 1).getTime();
-                let capitaleIng = 0;
-                let lordoIng = 0;
-                
-                db.ing.forEach(mov => {
-                    capitaleIng += mov.importo;
-                    const dataMov = new Date(mov.data).getTime();
-                    const startCalc = Math.max(dataMov, inizioAnno); 
-                    const msPassatiING = Math.max(0, now - startCalc);
-                    lordoIng += mov.importo * 0.04 * (msPassatiING / (365 * 24 * 60 * 60 * 1000));
-                });
-                
-                capitaleIngGlobale = capitaleIng;
-                let nettoIng = lordoIng * 0.74; 
-                
-                document.getElementById('ing-capitale').innerText = formatMoney(capitaleIngGlobale);
-                document.getElementById('saldo-ing-display').value = formatMoney(capitaleIngGlobale);
-                document.getElementById('ing-ticker').innerText = "+ € " + nettoIng.toFixed(6);
-
-
-                // 3. MOTORE KLARNA
-                let inizioKlarna;
-                if (currentYear === 2026 && ora.getMonth() === 6) {
-                    inizioKlarna = new Date(2026, 6, 20, 22, 35).getTime();
-                } else {
-                    inizioKlarna = new Date(currentYear, ora.getMonth(), 1).getTime();
-                }
-                
-                const msKlarna = Math.max(0, now - inizioKlarna);
+            // --- PAYOUT KLARNA ---
+            if (currentMonthStr !== db.klarna_last_payout) {
+                let primoDelMeseAttuale = new Date(currentYear, ora.getMonth(), 1).getTime();
+                let [prevYear, prevMonth] = db.klarna_last_payout.split('-').map(Number);
+                let inizioPeriodoPrecedente = (prevYear === 2026 && prevMonth === 7) ? new Date(2026, 6, 20, 22, 35).getTime() : new Date(prevYear, prevMonth - 1, 1).getTime();
+                let msMaturati = Math.max(0, primoDelMeseAttuale - inizioPeriodoPrecedente);
                 let k_rate = db.klarna_rate !== undefined ? db.klarna_rate : 0.0205;
                 let k_offset = db.klarna_offset !== undefined ? db.klarna_offset : 0;
-                let k_cashback = db.klarna_cashback !== undefined ? db.klarna_cashback : 0;
                 
-                document.getElementById('klarna-cashback-totale').innerText = formatMoney(k_cashback);
+                let klarnaLordoPasto = db.balances.klarna * k_rate * (msMaturati / (365 * 24 * 60 * 60 * 1000));
+                let klarnaNettoPasto = (klarnaLordoPasto * 0.74) + k_offset;
                 
-                let klarnaBase = db.balances.klarna; 
-                let klarnaLordo = klarnaBase * k_rate * (msKlarna / (365 * 24 * 60 * 60 * 1000));
-                let klarnaDisplay = klarnaLordo + k_offset; 
-                let klarnaNettoPerNotifiche = (klarnaLordo * 0.74) + k_offset;
-                
-                document.getElementById('klarna-ticker').innerText = "+ € " + klarnaDisplay.toFixed(6);
-
-
-                // --- SISTEMA NOTIFICHE TRAGUARDI PASSIVI --- //
-                let totalePassivo = klarnaNettoPerNotifiche + nettoIng + totaleAtlasEur;
-                if (db.last_notified_milestone === 0) {
-                    db.last_notified_milestone = Math.floor(totalePassivo / db.notif_threshold);
-                    salvaDB();
-                } else {
-                    let currentMilestone = Math.floor(totalePassivo / db.notif_threshold);
-                    if (currentMilestone > db.last_notified_milestone) {
-                        addNotifica(`🎉 <b>Traguardo Raggiunto!</b> Hai generato un altro blocco da € ${db.notif_threshold.toFixed(2)} in modo del tutto passivo.<br><span style="font-size:0.75rem;">Il tuo futuro in maturazione totale è ora di € ${totalePassivo.toFixed(2)}.</span>`);
-                        db.last_notified_milestone = currentMilestone;
-                        salvaDB();
-                    }
+                if (klarnaNettoPasto > 0) {
+                    db.balances.klarna += klarnaNettoPasto;
+                    document.getElementById('saldo-klarna').value = db.balances.klarna.toFixed(2);
+                    addNotifica(`<strong style="color:var(--neon-klarna)">Klarna Auto-Payout Completato!</strong><br>
+                    Versati <b>€ ${klarnaNettoPasto.toFixed(2)}</b> netti sul tuo saldo (Calcolati da € ${klarnaLordoPasto.toFixed(2)} lordi).`);
+                    db.klarna_offset = 0; 
                 }
+                db.klarna_last_payout = currentMonthStr;
+                salvaDB();
+            }
 
-
-                // 4. NIGHTSHIFT REPORT
-                if (ora.getHours() >= 5 && ora.getHours() <= 12) {
-                    document.getElementById('morning-report').style.display = 'block';
-                    
-                    let ms8h = 8 * 60 * 60 * 1000;
-                    let msAnno = 365 * 24 * 60 * 60 * 1000;
-                    
-                    let atlas8h_usd = (baseRatePerSec * 2) * (ms8h / 1000);
-                    let atlas8h_eur = atlas8h_usd * db.tassoCambio;
-                    let ing8h_lordo = capitaleIngGlobale * 0.04 * (ms8h / msAnno);
-                    let ing8h_netto = ing8h_lordo * 0.74;
-                    let klarna8h_lordo = klarnaBase * k_rate * (ms8h / msAnno);
-                    
-                    let totaleNotte = atlas8h_eur + ing8h_netto + klarna8h_lordo;
-                    
-                    document.getElementById('night-total').innerText = "+ " + formatMoneyMillesimi(totaleNotte);
-                    document.getElementById('night-atlas').innerText = "+ " + atlas8h_eur.toFixed(4);
-                    document.getElementById('night-ing').innerText = "+ " + ing8h_netto.toFixed(4);
-                    document.getElementById('night-klarna').innerText = "+ " + klarna8h_lordo.toFixed(4);
-                } else {
-                    document.getElementById('morning-report').style.display = 'none';
-                }
-
-                // 5. AGGIORNAMENTO DASHBOARD GENERALE
-                let limitDate30 = new Date();
-                limitDate30.setDate(limitDate30.getDate() + 30);
-                
-                let totaleScadenze30gg = 0;
-                db.scadenze.forEach(s => {
-                    let sDate = new Date(s.data);
-                    if (sDate <= limitDate30) {
-                        let impReale = s.isUSD ? (s.importo * db.tassoCambio) : s.importo;
-                        totaleScadenze30gg += impReale;
+            // --- PAYOUT ING ---
+            if (currentYear > db.ing_last_payout) {
+                let inizioAnnoAttuale = new Date(currentYear, 0, 1).getTime();
+                let lordoIngPassato = 0;
+                db.ing.forEach(mov => {
+                    let dataMov = new Date(mov.data).getTime();
+                    if (dataMov < inizioAnnoAttuale) {
+                        let inizioCalcolo = Math.max(dataMov, new Date(currentYear - 1, 0, 1).getTime());
+                        let msMaturati = Math.max(0, inizioAnnoAttuale - inizioCalcolo);
+                        lordoIngPassato += mov.importo * 0.04 * (msMaturati / (365 * 24 * 60 * 60 * 1000));
                     }
                 });
-                
-                document.getElementById('dash-intesa').innerText = formatMoneyMillesimi(db.balances.intesa);
-                document.getElementById('dash-paypal').innerText = formatMoneyMillesimi(db.balances.paypal);
-                
-                document.getElementById('dash-klarna-cap').innerText = formatMoneyMillesimi(klarnaBase);
-                document.getElementById('dash-klarna-cashback').innerText = "+ " + formatMoneyMillesimi(k_cashback);
-                document.getElementById('dash-klarna-int').innerText = "+ " + formatMoneyMillesimi(klarnaDisplay);
-                
-                document.getElementById('dash-ing-cap').innerText = formatMoneyMillesimi(capitaleIngGlobale);
-                document.getElementById('dash-ing-int').innerText = "+ " + formatMoneyMillesimi(nettoIng);
-                
-                document.getElementById('dash-atlas').innerText = formatMoneyMillesimi(totaleAtlasEur);
-                
-                let capitaleLiquido = db.balances.intesa + db.balances.paypal + klarnaBase + capitaleIngGlobale;
-                
-                let capitaleInMaturazioneNetto = klarnaNettoPerNotifiche + nettoIng + k_cashback; 
-                let capitaleInMaturazioneLordo = klarnaDisplay + lordoIng + k_cashback; 
-                
-                document.getElementById('dash-liquido').innerText = formatMoneyMillesimi(capitaleLiquido);
-                document.getElementById('dash-maturazione').innerText = "+ " + formatMoneyMillesimi(capitaleInMaturazioneNetto);
-                document.getElementById('dash-maturazione-lordo').innerText = "+ " + formatMoneyMillesimi(capitaleInMaturazioneLordo);
+                let nettoIngPassato = lordoIngPassato * 0.74;
+                if (nettoIngPassato > 0) {
+                    db.ing.push({ id: Date.now(), data: new Date(currentYear, 0, 1).toISOString().split('T')[0], importo: parseFloat(nettoIngPassato.toFixed(2)), note: `Interessi ${currentYear - 1} (Auto)` });
+                    addNotifica(`<strong style="color:var(--neon-ing)">ING Payout di Fine Anno!</strong><br>
+                    Versati <b>€ ${nettoIngPassato.toFixed(2)}</b> netti sul registro Caveau.`);
+                    renderIngLista();
+                }
+                db.ing_last_payout = currentYear;
+                salvaDB();
+            }
 
-                let totaleComplessivo = capitaleLiquido + capitaleInMaturazioneNetto + totaleAtlasEur - totaleScadenze30gg;
-                totaleComplessivoMemoria = totaleComplessivo; 
-                
-                document.getElementById('dashTotaleComplessivo').innerText = formatMoneyMillesimi(totaleComplessivo);
-                document.getElementById('dash-scadenze').innerText = "- " + formatMoneyMillesimi(totaleScadenze30gg);
-                
-            }, 100);
-        }
+            // 1. MOTORE ATLAS
+            const base_rate = (db.atlas.comuni * 0.0000000011) + (db.atlas.rari * 0.0000000016) + (db.atlas.epici * 0.0000000022) + (db.atlas.leggendari * 0.0000000044);
+            const baseRatePerSec = base_rate * 1.10;
+            const srbAnchor = new Date(2026, 6, 30, 16, 0, 0).getTime();
+            const srbCycleMs = 14 * 24 * 60 * 60 * 1000;
+            const srbDurationMs = 32 * 60 * 60 * 1000;
+            const elapsedAtlas = now - db.atlas.last_update;
+            let earned_rent = 0;
+            
+            if (now < srbAnchor || db.atlas.last_update >= now) {
+                earned_rent = (Math.max(0, elapsedAtlas) / 1000) * (baseRatePerSec * 2);
+            } else {
+                let totalSRBMs = 0;
+                let currentSrbStart = srbAnchor;
+                if (db.atlas.last_update > srbAnchor) {
+                    const cyclesPassed = Math.floor((db.atlas.last_update - srbAnchor) / srbCycleMs);
+                    currentSrbStart = srbAnchor + (cyclesPassed * srbCycleMs);
+                }
+                while (currentSrbStart < now) {
+                    let currentSrbEnd = currentSrbStart + srbDurationMs;
+                    let overlapStart = Math.max(currentSrbStart, db.atlas.last_update);
+                    let overlapEnd = Math.min(currentSrbEnd, now);
+                    if (overlapStart < overlapEnd) totalSRBMs += (overlapEnd - overlapStart);
+                    currentSrbStart += srbCycleMs;
+                }
+                let totalNormalMs = elapsedAtlas - totalSRBMs;
+                earned_rent = ((totalNormalMs / 1000) * (baseRatePerSec * 2)) + ((totalSRBMs / 1000) * (baseRatePerSec * 50));
+            }
+            
+            totalAtlasRent = db.atlas.rent_base + earned_rent;
+            let totaleAtlasEur = totalAtlasRent * db.tassoCambio;
+            document.getElementById('atlas-ticker').innerText = "$ " + totalAtlasRent.toFixed(6);
+            document.getElementById('atlas-ticker-eur').innerText = "€ " + totaleAtlasEur.toFixed(6);
 
-        // FAI PARTIRE TUTTO
-        initNexusCloud();
+            const banner = document.getElementById('srb-banner');
+            const indicator = document.getElementById('srb-indicator-text');
+            if(banner && indicator) {
+                if (now < srbAnchor) {
+                    banner.classList.remove('active');
+                    const nextDate = new Date(srbAnchor);
+                    indicator.innerText = "🚀 Prossimo x50: " + nextDate.toLocaleDateString('it-IT') + " - " + nextDate.toLocaleTimeString('it-IT', {hour: '2-digit', minute:'2-digit'});
+                } else {
+                    const elapsedSRB = now - srbAnchor;
+                    const isSrbNow = (elapsedSRB % srbCycleMs) < srbDurationMs;
+                    if (isSrbNow) {
+                        banner.classList.add('active');
+                        indicator.innerText = "🔥 BOOST x50 AUTOMATICO ATTIVO 🔥";
+                    } else {
+                        banner.classList.remove('active');
+                        const nextTime = srbAnchor + ((Math.floor(elapsedSRB / srbCycleMs) + 1) * srbCycleMs);
+                        const nextDate = new Date(nextTime);
+                        indicator.innerText = "🚀 Prossimo x50: " + nextDate.toLocaleDateString('it-IT') + " - " + nextDate.toLocaleTimeString('it-IT', {hour: '2-digit', minute:'2-digit'});
+                    }
+                }
+            }
+
+
+            // 2. MOTORE ING
+            const inizioAnno = new Date(currentYear, 0, 1).getTime();
+            let capitaleIng = 0;
+            let lordoIng = 0;
+            
+            db.ing.forEach(mov => {
+                capitaleIng += mov.importo;
+                const dataMov = new Date(mov.data).getTime();
+                const startCalc = Math.max(dataMov, inizioAnno); 
+                const msPassatiING = Math.max(0, now - startCalc);
+                lordoIng += mov.importo * 0.04 * (msPassatiING / (365 * 24 * 60 * 60 * 1000));
+            });
+            
+            capitaleIngGlobale = capitaleIng;
+            let nettoIng = lordoIng * 0.74; 
+            
+            document.getElementById('ing-capitale').innerText = formatMoney(capitaleIngGlobale);
+            document.getElementById('saldo-ing-display').value = formatMoney(capitaleIngGlobale);
+            document.getElementById('ing-ticker').innerText = "+ € " + nettoIng.toFixed(6);
+
+
+            // 3. MOTORE KLARNA
+            let inizioKlarna;
+            if (currentYear === 2026 && ora.getMonth() === 6) {
+                inizioKlarna = new Date(2026, 6, 20, 22, 35).getTime();
+            } else {
+                inizioKlarna = new Date(currentYear, ora.getMonth(), 1).getTime();
+            }
+            
+            const msKlarna = Math.max(0, now - inizioKlarna);
+            let k_rate = db.klarna_rate !== undefined ? db.klarna_rate : 0.0205;
+            let k_offset = db.klarna_offset !== undefined ? db.klarna_offset : 0;
+            let k_cashback = db.klarna_cashback !== undefined ? db.klarna_cashback : 0;
+            
+            document.getElementById('klarna-cashback-totale').innerText = formatMoney(k_cashback);
+            
+            let klarnaBase = db.balances.klarna; 
+            let klarnaLordo = klarnaBase * k_rate * (msKlarna / (365 * 24 * 60 * 60 * 1000));
+            let klarnaDisplay = klarnaLordo + k_offset; 
+            let klarnaNettoPerNotifiche = (klarnaLordo * 0.74) + k_offset;
+            
+            document.getElementById('klarna-ticker').innerText = "+ € " + klarnaDisplay.toFixed(6);
+
+
+            // --- SISTEMA NOTIFICHE TRAGUARDI PASSIVI --- //
+            let totalePassivo = klarnaNettoPerNotifiche + nettoIng + totaleAtlasEur;
+            if (db.last_notified_milestone === 0) {
+                db.last_notified_milestone = Math.floor(totalePassivo / db.notif_threshold);
+                salvaDB();
+            } else {
+                let currentMilestone = Math.floor(totalePassivo / db.notif_threshold);
+                if (currentMilestone > db.last_notified_milestone) {
+                    addNotifica(`🎉 <b>Traguardo Raggiunto!</b> Hai generato un altro blocco da € ${db.notif_threshold.toFixed(2)} in modo del tutto passivo.<br><span style="font-size:0.75rem;">Il tuo futuro in maturazione totale è ora di € ${totalePassivo.toFixed(2)}.</span>`);
+                    db.last_notified_milestone = currentMilestone;
+                    salvaDB();
+                }
+            }
+
+
+            // 4. NIGHTSHIFT REPORT
+            if (ora.getHours() >= 5 && ora.getHours() <= 12) {
+                document.getElementById('morning-report').style.display = 'block';
+                
+                let ms8h = 8 * 60 * 60 * 1000;
+                let msAnno = 365 * 24 * 60 * 60 * 1000;
+                
+                let atlas8h_usd = (baseRatePerSec * 2) * (ms8h / 1000);
+                let atlas8h_eur = atlas8h_usd * db.tassoCambio;
+                let ing8h_lordo = capitaleIngGlobale * 0.04 * (ms8h / msAnno);
+                let ing8h_netto = ing8h_lordo * 0.74;
+                let klarna8h_lordo = klarnaBase * k_rate * (ms8h / msAnno);
+                
+                let totaleNotte = atlas8h_eur + ing8h_netto + klarna8h_lordo;
+                
+                document.getElementById('night-total').innerText = "+ " + formatMoneyMillesimi(totaleNotte);
+                document.getElementById('night-atlas').innerText = "+ " + atlas8h_eur.toFixed(4);
+                document.getElementById('night-ing').innerText = "+ " + ing8h_netto.toFixed(4);
+                document.getElementById('night-klarna').innerText = "+ " + klarna8h_lordo.toFixed(4);
+            } else {
+                document.getElementById('morning-report').style.display = 'none';
+            }
+
+            // 5. AGGIORNAMENTO DASHBOARD GENERALE
+            let limitDate30 = new Date();
+            limitDate30.setDate(limitDate30.getDate() + 30);
+            
+            let totaleScadenze30gg = 0;
+            db.scadenze.forEach(s => {
+                let sDate = new Date(s.data);
+                if (sDate <= limitDate30) {
+                    let impReale = s.isUSD ? (s.importo * db.tassoCambio) : s.importo;
+                    totaleScadenze30gg += impReale;
+                }
+            });
+            
+            document.getElementById('dash-intesa').innerText = formatMoneyMillesimi(db.balances.intesa);
+            document.getElementById('dash-paypal').innerText = formatMoneyMillesimi(db.balances.paypal);
+            
+            document.getElementById('dash-klarna-cap').innerText = formatMoneyMillesimi(klarnaBase);
+            document.getElementById('dash-klarna-cashback').innerText = "+ " + formatMoneyMillesimi(k_cashback);
+            document.getElementById('dash-klarna-int').innerText = "+ " + formatMoneyMillesimi(klarnaDisplay);
+            
+            document.getElementById('dash-ing-cap').innerText = formatMoneyMillesimi(capitaleIngGlobale);
+            document.getElementById('dash-ing-int').innerText = "+ " + formatMoneyMillesimi(nettoIng);
+            
+            document.getElementById('dash-atlas').innerText = formatMoneyMillesimi(totaleAtlasEur);
+            
+            let capitaleLiquido = db.balances.intesa + db.balances.paypal + klarnaBase + capitaleIngGlobale;
+            
+            // Futuro Maturazione
+            let capitaleInMaturazioneNetto = klarnaNettoPerNotifiche + nettoIng + k_cashback; 
+            let capitaleInMaturazioneLordo = klarnaDisplay + lordoIng + k_cashback; // Rimosso Atlas dal calcolo Lordo
+            
+            document.getElementById('dash-liquido').innerText = formatMoneyMillesimi(capitaleLiquido);
+            document.getElementById('dash-maturazione').innerText = "+ " + formatMoneyMillesimi(capitaleInMaturazioneNetto);
+            document.getElementById('dash-maturazione-lordo').innerText = "+ " + formatMoneyMillesimi(capitaleInMaturazioneLordo);
+
+            // Totale calcolato al netto delle sole scadenze imminenti (30gg)
+            let totaleComplessivo = capitaleLiquido + capitaleInMaturazioneNetto + totaleAtlasEur - totaleScadenze30gg;
+            totaleComplessivoMemoria = totaleComplessivo; 
+            
+            document.getElementById('dashTotaleComplessivo').innerText = formatMoneyMillesimi(totaleComplessivo);
+            document.getElementById('dash-scadenze').innerText = "- " + formatMoneyMillesimi(totaleScadenze30gg);
+            
+            // Snapshot Dati Storici
+            aggiornaEStampaStorico();
+            
+        }, 100);
 
     </script>
 </body>
