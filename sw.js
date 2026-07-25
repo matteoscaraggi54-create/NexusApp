@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nexus-cache-v2';
+const CACHE_NAME = 'nexus-cache-v3';
 const urlsToCache = [
   'ing interessi5.html',
   'manifest.json'
